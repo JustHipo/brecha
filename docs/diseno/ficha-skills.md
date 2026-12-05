@@ -1,0 +1,147 @@
+# Ficha por skill: menos rojo falso en el stack
+
+Escrito el 5-dic-2026 sobre `main` (`a90a6ec`, versión 0.2.4). Pedido de Juan, traído por la sesión «Empleo · Operación diaria»: una ficha por cada herramienta con nivel de confianza (cuánto la usó), proyectos y nombres relacionados, para que el calce deje de marcar rojo lo que Juan sí sabe pero el aviso nombra distinto.
+
+**Estado:** plan v2 para conversar, sin código. La v1 (fichas con listas de palabras adentro) la respondió Juan en el artifact «Plan ficha por skill» (https://claude.ai/artifact/5gWBtXxWXicn4fY7tVbCkD) el 5-dic; sus respuestas quedan guardadas ahí con los ids P1 a P7. La v2 nace de esas respuestas y de la conversación por chat del mismo día: Juan pidió relaciones con su propia seguridad (tablas cruzadas), dobles bien resueltos, una descripción de uso y una forma de escalar sin ajustes a mano. Juan aprobó ajustar el plan con fichas y relaciones el 5-dic. Decisiones FS-D1 en adelante.
+
+## 1. Qué cambia para ti
+
+- **Mi stack**, una página propia en la barra de Empleo, con una ficha por herramienta o práctica: nivel de uso, años, proyectos y una descripción de cómo la usaste.
+- Los nombres que traen los avisos se guardan como **términos** y se relacionan con tus fichas en una tabla aparte. Cada relación tiene **tipo** (mismo, parecido o cubre) y **certeza**. Tu nivel en la skill y la certeza de la relación son cosas distintas y no se mezclan.
+- **La IA propone y tú confirmas en lote**, ordenado por impacto («20 propuestas que arreglan el 28 % del rojo»). Cada término se decide una vez y vale para todos los avisos.
+- En el aviso, el **color** dice si lo tienes (verde, ámbar si es parecido, rojo si falta) y una **marca** dice qué tan sólido es (producción, personal o estudio). Algo que estudiaste sale verde con la marca «estudio», no amarillo.
+- Cada verde muestra **qué te respalda** («Tool calling: uPlanner, Brecha») y cada rojo trae **«Lo tengo con otro nombre»** y **«+ agregar evidencia»**.
+- Lo que Brecha deduce sola (TypeScript implica Node.js, algo que solo está en Habilidades del CV) se marca **«deducida»** hasta que lo confirmes.
+
+## 2. Qué hay hoy (leído en el código)
+
+- **Perfil del calce** (servicio con IA, `services/ia`): `Perfil(herramientas: dict[str, float], anos_totales)` en la tabla `perfil`, columna JSONB (`infraestructura/postgres/tablas.py`). `GET` y `PUT /api/ia/perfil` (`entradas/api.py`, `PerfilEntrada`); al guardar se recalculan todos los avisos sin llamar al modelo (`RecalcularCalces`).
+- **Dónde se edita:** Conexiones, sección «con-perfil» (`apps/consola/src/app/funciones/conexiones/conexiones.ts`). El núcleo y el MCP no ven este perfil.
+- **Cómo calza** (`dominio/calce.py`): requisito obligatorio pesa 2 y deseable 1; con menos años cuenta proporcional. `normalizar()` quita tildes, mayúsculas y todo lo que va entre paréntesis, y aplica `ALIAS` (unas 20 entradas). `CUBRE` dice qué cubre a qué (PostgreSQL cubre SQL). Las brechas son textos sueltos.
+- **Requisitos:** el `stack` de la postulación cuenta todo como obligatorio, una entrada por texto (`requisitos_del_stack`); el modelo agrega lo demás desde el texto del aviso (`PROMPT_AVISO`, máximo 25).
+- **Embeddings:** Brecha ya tiene pgvector y embeddings de OpenAI, pero para avisos completos (Preguntar), no para skills.
+
+## 3. Medición con tus avisos reales (5-dic-2026)
+
+159 avisos ligados a una postulación (de 289 analizados), calce medio 53, **586 marcas rojas**:
+
+| Tipo | Marcas | % | Ejemplos |
+|---|---|---|---|
+| Sinónimo claro de algo tuyo | 88 | 15 % | Function Calling, OpenAI API, Code review, ECS, Inglés C1 |
+| Lo usas en Brecha y no está en tu perfil | 20 | 3 % | Embeddings, pgvector, Vitest, Tailwind |
+| Pariente de algo tuyo | 68 | 12 % | Jest, Express, Cursor, RabbitMQ, SQL Server |
+| Concepto o práctica | 42 | 7 % | Arquitectura hexagonal, DDD, SOLID |
+| Brecha grande y real | 100 | 17 % | React 38, GCP 20, RAG 14, Next.js 10 |
+| Otras reales | 268 | 46 % | Django, Go, Spring Boot, C#, Terraform |
+
+**Escala:** son **332 nombres distintos** y **236 aparecen una sola vez**; los 50 más repetidos cubren solo el 44 % del rojo. Ajustar a mano nombre por nombre no termina nunca: el diseño tiene que aprender cada término una vez y pedir tu revisión solo donde la IA cree que se parece a algo tuyo.
+
+Clasificación mía y aproximada; F6 la repite con el calce real antes y después.
+
+## 4. Modelo
+
+Tres tablas nuevas en el servicio con IA (Alembic `0007`), en vez de listas dentro del JSONB:
+
+| Tabla | Campos | Quién la escribe |
+|---|---|---|
+| `ficha` | nombre, tipo (herramienta o práctica), nivel, años, proyectos (etiquetas), descripción, deducida (sí o no), historial | Solo tú (Claude propone) |
+| `termino` | texto normalizado, apariciones, primera vez visto | Brecha, al analizar avisos |
+| `relacion` | término, ficha, tipo (mismo, parecido, cubre), certeza 0 a 1, origen (regla, IA, tú), estado (propuesta, confirmada, descartada) | IA o reglas proponen; tú confirmas |
+
+- **Tipos de relación:** **mismo** es otro nombre («Tool use» es tu «Tool calling») y cuenta completo; **parecido** es otra herramienta similar (Express y Fastify) y cuenta una parte (P2); **cubre** es que una incluye a la otra (PostgreSQL cubre SQL) y cuenta completo. Un término puede tener varias relaciones, cada una con su certeza.
+- **Niveles:** producción (trabajo real), proyecto personal real, curso o universidad (P3 por si hace falta uno más). El nivel se **sugiere desde los proyectos** (usada en uPlanner sugiere producción) y tú lo confirmas: así no es solo autoevaluación.
+- **Proyectos y descripción:** los proyectos van como etiquetas para filtrar y saber si fue algo real; la descripción, libre, sirve para justificar al postular y le da contexto a la IA. No hay un campo por proyecto.
+- **Migración:** tus 57 herramientas con años pasan a fichas sin nivel (lo completas en Mi stack) y `ALIAS` y `CUBRE` pasan a relaciones confirmadas de origen «regla». Tus años no se pierden.
+- **Validación:** nivel de una lista, años de 0 a 60, proyectos de tu lista (uno nuevo se confirma al crearlo), un término no puede ser «mismo» de dos fichas.
+
+## 5. Cómo calza
+
+1. **Grupos de alternativas** (FS-D5): un requisito puede ser un grupo «una de estas» («React o Angular», «AWS/GCP»). Cumple con la mejor que tengas y el detalle dice cuál («AWS/GCP: cumples con AWS; GCP no»). No se promedia: te castigaría por no saber la que no necesitas. «Python y Django» son dos requisitos aparte. Cuando «/» es ambiguo lo decide la IA al extraer, con el contexto del aviso; `CI/CD`, `Pub/Sub` y parecidos no se parten.
+2. **Paréntesis** (FS-D6): «(deseable)», «(plus)» o «(preferido)» lo vuelven deseable; «AWS (ECS)» se prueba como «aws (ecs)», «ecs» y «aws».
+3. **Buscar** el término en tus fichas por nombre y por relaciones confirmadas.
+4. **Pesar:** mismo y cubre cuentan completo, parecido una parte (P2), y el nivel pondera suave (P1). Menos años sigue contando proporcional.
+5. **Mostrar:** verde (tienes, con la marca de nivel y lo que te respalda), ámbar (parecido: «Express: tienes Fastify»), rojo (falta), y aparte «menos años».
+
+## 6. Cómo escala: el diccionario que aprende
+
+- **Al analizar un aviso**, la IA ya lee su texto. En la misma llamada recibe la lista de tus fichas y, por cada requisito, propone relación, tipo y certeza. No hay llamada extra por aviso.
+- **Términos nuevos de avisos ya analizados:** una pasada en lote solo con los términos que aún no tienen decisión (hoy unos 332), con tu llave (P5).
+- **Se aplica sola** solo una relación «mismo» con certeza 0,9 o más, igual que las señales seguras de correo (D27): queda en el historial y te aviso por chat para que la reviertas. **Nunca sola:** crear una ficha, cambiar nivel o años.
+- **Cola de revisión** en Mi stack, ordenada por cuántas marcas rojas arregla cada propuesta; aceptas, corriges el tipo o descartas de a varias.
+- **Embeddings** (pgvector) quedan para después, solo para proponer candidatos si el diccionario crece. Solos no sirven: miden relación y no equivalencia (React y Vue quedan cerca).
+- **Wikidata** podría sembrar alias de tecnología (P6). ESCO no sirve para tecnología y Lightcast tiene una licencia personal.
+
+## 7. Fases
+
+### F1: Calce más fino, sin ficha
+**Estado**: ⬜ Pendiente
+- Grupos de alternativas en `Requisito`, lectura de paréntesis y marcas de deseable, prompt que separa «o» de «y», alias comunes nuevos (Function calling, Code review, Inglés C1, Amazon ECS…).
+- **Hecho cuando:** las pruebas unitarias pasan y, recalculando tu base, `SQL/NoSQL`, `React o Angular`, `ECS` e `Inglés C1` calzan como deben. Sin cambio de pantallas.
+
+### F2: Fichas, términos y relaciones
+**Estado**: ⬜ Pendiente
+- Tablas y Alembic `0007`, migración de tus años y de `ALIAS` y `CUBRE`, API de fichas y relaciones con validación, calce con tipos y nivel, brechas con tipo, respaldo y marca «deducida».
+- **Hecho cuando:** tu perfil migrado da el mismo calce que hoy antes de cargar nada, y una relación confirmada cambia el calce de todos los avisos que la piden.
+
+### F3: Diccionario que aprende
+**Estado**: ⬜ Pendiente
+- Propuestas de la IA dentro del análisis del aviso, pasada en lote para los términos viejos, aplicación automática con certeza alta y aviso, cola ordenada por impacto.
+- **Hecho cuando:** sobre tus 289 avisos, cada término nuevo tiene propuesta o queda como falta real, y ninguna ficha ni nivel cambia sin tu sí.
+
+### F4: Consola
+**Estado**: ⬜ Pendiente
+- Página **Mi stack** (fichas con nivel sugerido, proyectos, descripción, cola de revisión), aviso con colores, marca de nivel, respaldo, «Lo tengo con otro nombre» y «+ agregar evidencia».
+- **Hecho cuando:** revisas la cola y desde un aviso conviertes una brecha falsa en relación con dos clics. Probado con Playwright y axe.
+
+### F5: MCP y carga contigo
+**Estado**: ⬜ Pendiente
+- MCP `ver_mi_stack` y `proponer_relacion` (propone; solo aplica sola «mismo» con certeza alta). El núcleo hoy no habla con este perfil: se agrega un puerto hacia el servicio con IA.
+- Cargar contigo, una por una: niveles y proyectos de tus fichas, las herramientas de Brecha (Vitest, Playwright, pgvector, Tailwind, pytest, Zod) y las prácticas (arquitectura hexagonal, DDD) donde de verdad las aplicaste.
+- **Hecho cuando:** tus fichas tienen nivel y proyectos confirmados por ti y Claude puede proponer sin escribir experiencia.
+
+### F6: Medición, build e instalación
+**Estado**: ⬜ Pendiente
+- Script local (tus datos no entran al repo, ADR 0008) que repite la tabla de la sección 3 antes y después. Versión 0.2.5, build firmada, instalación en el Mac con respaldo, Release.
+- **Hecho cuando:** el rojo falso baja y React, GCP y RAG siguen rojos.
+
+Cada fase cierra con checkpoint. Rama `ficha-skills` desde `main`, PR hacia `main`; merge solo con CI verde y tu sí (P-BRECHA-GIT).
+
+## 8. Decisiones
+
+| ID | Decisión | Autor |
+|---|---|---|
+| FS-D1 | Una ficha por skill con nivel de uso, proyectos y nombres relacionados | Juan (5-dic, vía Empleo) |
+| FS-D2 | Mismo y cubre cuentan completo; parecido cuenta una parte | Juan + Claude (cuánto: P2) |
+| FS-D3 | Relaciones en una tabla aparte con tipo y certeza propia, separadas del nivel de la ficha; migración Alembic 0007 (reemplaza «misma columna JSONB» de la v1) | Juan (tablas cruzadas) + Claude (diseño) |
+| FS-D4 | `ALIAS` y `CUBRE` pasan a relaciones de origen «regla»; tus relaciones van encima | Propuesta de Empleo + Claude |
+| FS-D5 | Requisitos dobles como grupo de alternativas: cuenta la mejor, sin promedio; «y» son requisitos aparte | Juan (planteó) + Claude (rebatió el promedio) |
+| FS-D6 | Los paréntesis se leen: marcas de deseable y variantes como AWS (ECS) | Claude |
+| FS-D7 | Nada de experiencia sin tu sí; Claude propone. Se aplica sola solo «mismo» con certeza 0,9 o más, con aviso e historial | Juan (P6) + Claude (límite) |
+| FS-D8 | F1 va primero y sola | Claude |
+| FS-D9 | Mi stack es una página propia en la barra de Empleo | Juan (P3) |
+| FS-D10 | Color dice si lo tienes; una marca aparte dice el nivel | Juan (planteó el problema) + Claude |
+| FS-D11 | Proyectos como etiquetas más una descripción libre | Juan + Claude |
+| FS-D12 | La IA clasifica en el mismo análisis del aviso; diccionario que aprende; cola por impacto. Embeddings después | Claude, con la búsqueda del 5-dic |
+| FS-D13 | Entran S1 (respaldo en cada calce), S4 (deducidas aparte) y S5 (nivel sugerido desde proyectos) | Juan (aprobó el ajuste) |
+| FS-D14 | Ninguna mejora anotada (M1 a M7) entra en esta ronda | Juan (P7) |
+
+## 9. Otras mejoras
+
+Las mejoras anotadas (M1 a M7) y las sugeridas por la búsqueda (S1 a S8) están explicadas en el artifact. Resumen: después de este plan, la que más vale es **M1 Panorama** (qué piden tus avisos y qué brechas reales se repiten); S2 (ver la frase del aviso) y S3 (excluir un requisito) quedan como pregunta P4.
+
+## 10. Sinónimos detectados por la sesión de Empleo (datos para F5)
+
+Para confirmar uno por uno, no se cargan solos: Function calling, Tool use → Tool calling · Coding agéntico, AI Coding Tools, Desarrollo asistido por IA, Agentes de código IA → Claude Code · Flujos agénticos, Orquestación multiagente, Skills de agentes → Agentes de IA · OpenAI API, Anthropic API, APIs de LLM, Integración con LLMs → OpenAI, Claude · Code review, Pull requests → Revisión de código · Pruebas, Testing unitario, Pruebas automatizadas → Testing · API REST, Desarrollo de APIs, Integraciones con terceros, Web Services → REST, APIs REST, Webhooks · Monitoreo, Logs y métricas, Logging estructurado → Grafana, Loki · Migraciones → Prisma · Permisos, Control de acceso → Autenticación · Colas, Mensajería → BullMQ · ECS, Amazon ECS, Cloud, Despliegue → AWS (ECS), Docker · Inglés C1, Inglés B2+ → Inglés · LangChain.js → LangChain · Composition API → Vue 3 · Pydantic → FastAPI.
+
+## 11. Respuestas de Juan a la v2 (5-dic-2026, en el artifact, ids v2-P1 a v2-P6)
+
+| ID | Decisión | Autor |
+|---|---|---|
+| FS-D15 | Pesos del nivel: producción 1, proyecto personal 0,8, curso o universidad 0,5 | Juan (v2-P1) |
+| FS-D16 | Un «parecido» vale la mitad | Juan (v2-P2) |
+| FS-D17 | Tres niveles bastan | Juan (v2-P3) |
+| FS-D18 | Entra S2 (ver la frase del aviso de donde salió el requisito, en F2 y F4); S3 no entra | Juan (v2-P4) |
+| FS-D19 | Pasada en lote con su llave para los términos de avisos ya analizados, midiendo el costo y avisando antes de correrla | Juan (v2-P5) |
+| FS-D20 | Se siembran alias desde Wikidata en F3 (yo recomendaba que no; queda sí) | Juan (v2-P6) |
+
+Juan dio «Continuar» al checkpoint del plan v2 el 5-dic: se arranca F1.
