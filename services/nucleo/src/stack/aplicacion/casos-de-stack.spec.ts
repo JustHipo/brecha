@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CasosDeStack } from './casos-de-stack';
+import { NoEstaEnTuStack } from './errores';
 import type { PropuestaDeRelacion, RelacionDeStack, ServicioDeStack } from './puertos';
 
 const ahora = new Date('2026-12-05T12:00:00Z');
@@ -21,6 +22,7 @@ function rel(x: Partial<RelacionDeStack>): RelacionDeStack {
 
 function servicio(sobre: Partial<ServicioDeStack> = {}) {
   const propuestas: PropuestaDeRelacion[] = [];
+  const llamadas: unknown[][] = [];
   let desde: Date | null = null;
   const s: ServicioDeStack = {
     stack: async () => ({
@@ -33,6 +35,7 @@ function servicio(sobre: Partial<ServicioDeStack> = {}) {
           anos: 1,
           tipo: 'herramienta',
           nivel: 'personal',
+          dominio: 'avanzado',
           proyectos: ['Brecha'],
           descripcion: '',
           deducida: false,
@@ -102,9 +105,39 @@ function servicio(sobre: Partial<ServicioDeStack> = {}) {
         recalculados: sola ? 2 : 0,
       };
     },
+    loteDeFichas: async (l) => {
+      llamadas.push(['lote', l]);
+      return { lote: 'L1', creadas: [], editadas: [], sinCambios: [], recalculados: 1 };
+    },
+    quitarFicha: async (id, motivo) => {
+      llamadas.push(['quitar', id, motivo]);
+      return { borrada: id, recalculados: 2 };
+    },
+    cambios: async (origen, limite) => {
+      llamadas.push(['cambios', origen, limite]);
+      const c = {
+        accion: 'editar' as const,
+        origen: 'ia' as const,
+        ficha: 'Angular',
+        motivo: 'Lo pidió',
+        lote: 'L1',
+        campos: ['dominio'],
+        antes: null,
+        despues: null,
+        revertidoEn: null,
+      };
+      return [
+        { ...c, id: 2, creadoEn: '2026-12-04T10:00:00Z' },
+        { ...c, id: 1, creadoEn: '2026-10-01T10:00:00Z' },
+      ];
+    },
+    revertir: async (p) => {
+      llamadas.push(['revertir', p]);
+      return { revertidos: [1], conflictos: [], recalculados: 1 };
+    },
     ...sobre,
   };
-  return { s, propuestas, desde: () => desde };
+  return { s, propuestas, llamadas, desde: () => desde };
 }
 
 describe('CasosDeStack (F5)', () => {
@@ -114,6 +147,14 @@ describe('CasosDeStack (F5)', () => {
     expect(v.fichas.map((x) => x.nombre)).toEqual(['Claude Code', 'Angular']);
     expect(v.fichas[1]).toMatchObject({ descripcion: 'SPA', deducida: true });
     expect(v.sinNivel).toEqual(['Angular']);
+    // El dominio es informativo (FS-D24): se lee tal cual y se listan las fichas sin él.
+    expect(v.fichas.map((x) => x.dominio)).toEqual(['avanzado', null]);
+    expect(v.sinDominio).toEqual(['Angular']);
+    // Los cambios de la IA de los últimos 30 días; el más viejo no.
+    expect(v.cambiosRecientes).toEqual({
+      total: 1,
+      items: [expect.objectContaining({ id: 2, ficha: 'Angular', campos: ['dominio'], lote: 'L1' })],
+    });
     expect(v.propuestasPorRevisar).toEqual({
       total: 1,
       items: [expect.objectContaining({ id: 5, avisos: 4 })],
@@ -188,5 +229,77 @@ describe('CasosDeStack (F5)', () => {
         c.proponerRelacion({ ...base, ...(malo as object) } as PropuestaDeRelacion),
       ).rejects.toMatchObject({ codigo: 'VALIDACION', campo });
     expect(f.propuestas).toHaveLength(0);
+  });
+});
+
+describe('CasosDeStack: Mi stack editable (F8, FS-D25)', () => {
+  it('crear y editar van en lote con origen ia y el motivo limpio', async () => {
+    const f = servicio();
+    const c = new CasosDeStack({ stack: f.s, reloj });
+    await c.crearFichas([{ nombre: 'Go', anos: 1 }], ' Me lo pidió ');
+    await c.editarFichas([{ ficha: 'Angular', dominio: 'intermedio' }], 'Carga de dominios');
+    expect(f.llamadas).toEqual([
+      ['lote', { crear: [{ nombre: 'Go', anos: 1 }], editar: [], motivo: 'Me lo pidió' }],
+      [
+        'lote',
+        { crear: [], editar: [{ ficha: 'Angular', dominio: 'intermedio' }], motivo: 'Carga de dominios' },
+      ],
+    ]);
+  });
+
+  it('sin motivo, vacío o de más no llama al servicio', async () => {
+    const f = servicio();
+    const c = new CasosDeStack({ stack: f.s, reloj });
+    await expect(c.crearFichas([{ nombre: 'Go', anos: 1 }], '  ')).rejects.toMatchObject({
+      codigo: 'VALIDACION',
+      campo: 'motivo',
+    });
+    await expect(c.editarFichas([], 'x')).rejects.toMatchObject({ campo: 'ediciones' });
+    const muchas = Array.from({ length: 101 }, (_, i) => ({ nombre: `F${i}`, anos: 1 }));
+    await expect(c.crearFichas(muchas, 'x')).rejects.toMatchObject({ campo: 'fichas' });
+    await expect(c.quitarFicha('Angular', undefined)).rejects.toMatchObject({ campo: 'motivo' });
+    await expect(c.revertirCambios({})).rejects.toMatchObject({ campo: 'ids' });
+    await expect(c.revertirCambios({ ids: [1], lote: 'L' })).rejects.toMatchObject({ campo: 'ids' });
+    expect(f.llamadas).toEqual([]);
+  });
+
+  it('quitar busca la ficha por nombre y, si no está, lista las fichas', async () => {
+    const f = servicio();
+    const c = new CasosDeStack({ stack: f.s, reloj });
+    expect(await c.quitarFicha('angular', 'Duplicada')).toEqual({ quitada: 'Angular', recalculados: 2 });
+    expect(f.llamadas).toEqual([['quitar', 2, 'Duplicada']]);
+    await expect(c.quitarFicha('Rust', 'x')).rejects.toMatchObject({
+      codigo: 'NO_ENCONTRADO',
+      message: expect.stringContaining('Claude Code, Angular'),
+    });
+  });
+
+  it('una edición de una ficha que no existe devuelve la lista para corregir el nombre', async () => {
+    const f = servicio({
+      loteDeFichas: async () => {
+        throw new NoEstaEnTuStack('No hay una ficha llamada Rust', 'ficha');
+      },
+    });
+    const c = new CasosDeStack({ stack: f.s, reloj });
+    await expect(c.editarFichas([{ ficha: 'Rust', nivel: 'curso' }], 'x')).rejects.toMatchObject({
+      codigo: 'NO_ENCONTRADO',
+      message: expect.stringContaining('Fichas: Claude Code, Angular'),
+    });
+  });
+
+  it('ver cambios: por defecto los de la IA; revertir por ids o por lote', async () => {
+    const f = servicio();
+    const c = new CasosDeStack({ stack: f.s, reloj });
+    f.llamadas.length = 0;
+    await c.verCambios(false);
+    await c.verCambios(true);
+    await c.revertirCambios({ ids: [3, 4] });
+    await c.revertirCambios({ lote: ' L1 ' });
+    expect(f.llamadas).toEqual([
+      ['cambios', 'ia', 30],
+      ['cambios', undefined, 30],
+      ['revertir', { ids: [3, 4] }],
+      ['revertir', { lote: 'L1' }],
+    ]);
   });
 });

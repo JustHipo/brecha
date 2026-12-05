@@ -38,6 +38,7 @@ def detalle_a_json(d: DetalleDeRequisito) -> dict[str, Any]:
         "proyectos": list(d.proyectos),
         "deducida": d.deducida,
         "cita": d.cita,
+        "dominio": d.dominio,
     }
 
 
@@ -56,6 +57,7 @@ def detalle_de_json(x: dict[str, Any]) -> DetalleDeRequisito:
         tuple(x.get("proyectos") or ()),
         bool(x.get("deducida")),
         x.get("cita"),
+        x.get("dominio"),
     )
 
 

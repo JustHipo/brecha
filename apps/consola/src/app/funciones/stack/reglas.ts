@@ -1,7 +1,10 @@
-import type { Ficha, NivelFicha } from '../../nucleo/api/ia.service';
+import type { DominioFicha, Ficha, NivelFicha } from '../../nucleo/api/ia.service';
 
 /** De más a menos peso (FS-D15): producción 1, proyecto personal 0,8, curso 0,5. */
 export const NIVELES: readonly NivelFicha[] = ['produccion', 'personal', 'curso'];
+
+/** Qué tan bien la dominas, de menos a más (FS-D24). Informativo: no pesa en el calce. */
+export const DOMINIOS: readonly DominioFicha[] = ['basico', 'intermedio', 'avanzado'];
 
 /**
  * Nivel sugerido para una ficha sin nivel (FS-D13, S5): el que más se repite entre tus otras fichas que

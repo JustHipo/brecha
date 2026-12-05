@@ -24,7 +24,9 @@ def cliente():  # type: ignore[no-untyped-def]
     )
     motor = crear_motor(url)
     with motor.begin() as c:
-        c.execute(text("TRUNCATE ia.aviso, ia.perfil, ia.traza, ia.ficha, ia.relacion, ia.termino"))
+        c.execute(
+            text("TRUNCATE ia.aviso, ia.perfil, ia.traza, ia.ficha, ia.relacion, ia.termino, ia.cambio_ficha")
+        )
     modelo = ModeloFalso(
         terminos={"docker": ("NestJS", "parecido", 0.6), "postgresql": ("NestJS", "mismo", 0.99)}
     )
@@ -100,6 +102,28 @@ def test_fichas_validan_y_recalculan(cliente) -> None:  # type: ignore[no-untype
     )
 
 
+def test_dominio_es_informativo_y_lo_escribe_la_persona(cliente) -> None:  # type: ignore[no-untyped-def]
+    id_aviso = aviso(cliente, 1, "Buscamos NestJS y Python.")
+    base = {"nombre": "NestJS", "anos": 2, "nivel": "produccion"}
+    f = cliente.post("/api/ia/stack/fichas", json=base, headers=H).json()["ficha"]
+    assert f["dominio"] is None
+    calce_sin = cliente.get(f"/api/ia/avisos/{id_aviso}", headers=H).json()["calce"]
+
+    r = cliente.put(f"/api/ia/stack/fichas/{f['id']}", json={**base, "dominio": "avanzado"}, headers=H)
+    assert r.status_code == 200 and r.json()["ficha"]["dominio"] == "avanzado"
+    d = cliente.get(f"/api/ia/avisos/{id_aviso}", headers=H).json()
+    assert d["calce"] == calce_sin  # no pesa en el calce (FS-D24)
+    nest = next(x for x in d["detalle"] if x["requisito"] == "NestJS")
+    assert (nest["nivel"], nest["dominio"]) == ("produccion", "avanzado")
+    s = cliente.get("/api/ia/stack", headers=H).json()
+    assert s["dominios"] == ["basico", "intermedio", "avanzado"] and s["fichas"][0]["dominio"] == "avanzado"
+
+    malo = cliente.put(f"/api/ia/stack/fichas/{f['id']}", json={**base, "dominio": "experto"}, headers=H)
+    assert malo.status_code == 400 and malo.json()["campo"] == "dominio"
+    r = cliente.put(f"/api/ia/stack/fichas/{f['id']}", json={**base, "dominio": None}, headers=H)
+    assert r.json()["ficha"]["dominio"] is None
+
+
 def test_relaciones_de_la_persona_y_de_la_ia(cliente) -> None:  # type: ignore[no-untyped-def]
     cliente.post("/api/ia/stack/fichas", json={"nombre": "NestJS", "anos": 2}, headers=H)
     id_aviso = aviso(cliente, 2, "Buscamos NestJS y Docker.")
@@ -170,3 +194,140 @@ def test_terminos_en_rojo_y_clasificar_con_estimado(cliente) -> None:  # type: i
     assert rels["postgresql"]["aplicadaSola"] is True and rels["docker"]["estado"] == "propuesta"
     [docker] = cliente.get("/api/ia/stack/terminos", headers=H).json()["items"]
     assert docker["propuestaPendiente"] is True
+
+
+# ── Historial, lote y revertir (ficha-skills.md, F8; FS-D25) ─────────────────
+
+
+def _ficha(c: TestClient, nombre: str, **extra: object) -> dict:  # type: ignore[type-arg]
+    r = c.post("/api/ia/stack/fichas", json={"nombre": nombre, "anos": 1, **extra}, headers=H)
+    assert r.status_code == 201, r.text
+    return r.json()["ficha"]  # type: ignore[no-any-return]
+
+
+def _de(c: TestClient, nombre: str) -> dict | None:  # type: ignore[type-arg]
+    return next(
+        (f for f in c.get("/api/ia/stack", headers=H).json()["fichas"] if f["nombre"] == nombre), None
+    )
+
+
+def test_lo_que_escribe_la_ia_lleva_motivo(cliente) -> None:  # type: ignore[no-untyped-def]
+    f = _ficha(cliente, "NestJS")
+    r = cliente.post("/api/ia/stack/fichas", json={"nombre": "Go", "anos": 1, "origen": "ia"}, headers=H)
+    assert r.status_code == 400
+    r = cliente.delete(f"/api/ia/stack/fichas/{f['id']}?origen=ia", headers=H)
+    assert r.status_code == 400 and r.json()["campo"] == "motivo"
+    r = cliente.post("/api/ia/stack/fichas/lote", json={"origen": "ia", "editar": []}, headers=H)
+    assert r.status_code == 400
+
+
+def test_edicion_de_la_ia_queda_en_el_historial_y_se_revierte(cliente) -> None:  # type: ignore[no-untyped-def]
+    f = _ficha(cliente, "NestJS", nivel="personal")
+    cuerpo = {**f, "nivel": "produccion", "dominio": "avanzado", "origen": "ia", "motivo": "Lo pidió Juan"}
+    cuerpo.pop("id")
+    cuerpo.pop("deducida")
+    assert cliente.put(f"/api/ia/stack/fichas/{f['id']}", json=cuerpo, headers=H).status_code == 200
+
+    cambios = cliente.get("/api/ia/stack/cambios?origen=ia", headers=H).json()["items"]
+    assert len(cambios) == 1
+    c = cambios[0]
+    assert c["accion"] == "editar" and c["motivo"] == "Lo pidió Juan" and c["ficha"] == "NestJS"
+    assert c["campos"] == ["dominio", "nivel"]
+    assert c["antes"]["nivel"] == "personal" and c["despues"]["nivel"] == "produccion"
+    # Lo que hizo la persona también queda, con origen persona.
+    personas = cliente.get("/api/ia/stack/cambios?origen=persona", headers=H).json()["items"]
+    assert [x["accion"] for x in personas] == ["crear"]
+
+    r = cliente.post("/api/ia/stack/cambios/revertir", json={"ids": [c["id"]]}, headers=H).json()
+    assert r["revertidos"] == [c["id"]] and r["conflictos"] == []
+    assert _de(cliente, "NestJS") == {**f}
+    assert cliente.get("/api/ia/stack/cambios?origen=ia", headers=H).json()["items"] == []
+    todos = cliente.get("/api/ia/stack/cambios?origen=ia&revertidos=true", headers=H).json()["items"]
+    assert todos[0]["revertidoEn"] is not None
+    # Revertir dos veces no hace nada.
+    r = cliente.post("/api/ia/stack/cambios/revertir", json={"ids": [c["id"]]}, headers=H).json()
+    assert r == {"revertidos": [], "conflictos": [], "recalculados": 0}
+
+
+def test_lote_es_todo_o_nada_y_se_revierte_entero(cliente) -> None:  # type: ignore[no-untyped-def]
+    aviso(cliente, 1, "Buscamos NestJS, Go y Python.")
+    nest = _ficha(cliente, "NestJS", nivel="produccion")
+    _ficha(cliente, "Python", dominio="basico")
+
+    # Una ficha que no existe: no se aplica nada, tampoco la ficha nueva.
+    malo = {
+        "origen": "ia",
+        "motivo": "Carga de dominios",
+        "crear": [{"nombre": "Go", "anos": 0.5}],
+        "editar": [{"ficha": "nestjs", "dominio": "avanzado"}, {"ficha": "Rust", "dominio": "basico"}],
+    }
+    r = cliente.post("/api/ia/stack/fichas/lote", json=malo, headers=H)
+    assert r.status_code == 404 and "Rust" in r.json()["mensaje"]
+    assert _de(cliente, "Go") is None and _de(cliente, "NestJS")["dominio"] is None  # type: ignore[index]
+
+    bueno = {
+        **malo,
+        "editar": [
+            {"ficha": "nestjs", "dominio": "avanzado", "proyectos": ["Ficticia", "Ficticia"]},
+            {"ficha": "Python", "dominio": "basico"},  # ya estaba así
+        ],
+    }
+    r = cliente.post("/api/ia/stack/fichas/lote", json=bueno, headers=H)
+    assert r.status_code == 200, r.text
+    v = r.json()
+    assert [f["nombre"] for f in v["creadas"]] == ["Go"]
+    assert v["editadas"][0] == {
+        **nest,
+        "dominio": "avanzado",
+        "proyectos": ["Ficticia"],
+    }
+    assert v["sinCambios"] == ["Python"] and v["recalculados"] == 1 and v["lote"]
+    # Lo demás de la ficha no se tocó: la edición es parcial.
+    assert _de(cliente, "NestJS")["nivel"] == "produccion"  # type: ignore[index]
+
+    r = cliente.post("/api/ia/stack/cambios/revertir", json={"lote": v["lote"]}, headers=H).json()
+    assert len(r["revertidos"]) == 2 and r["conflictos"] == [] and r["recalculados"] == 1
+    assert _de(cliente, "Go") is None and _de(cliente, "NestJS") == nest
+
+
+def test_revertir_no_pisa_lo_que_la_persona_cambio_despues(cliente) -> None:  # type: ignore[no-untyped-def]
+    _ficha(cliente, "NestJS")
+    lote = {"origen": "ia", "motivo": "x", "editar": [{"ficha": "NestJS", "dominio": "intermedio"}]}
+    cliente.post("/api/ia/stack/fichas/lote", json=lote, headers=H)
+    f = _de(cliente, "NestJS")
+    assert f is not None
+    persona = {k: f[k] for k in ("nombre", "anos", "tipo", "nivel", "proyectos", "descripcion")}
+    cliente.put(f"/api/ia/stack/fichas/{f['id']}", json={**persona, "dominio": "avanzado"}, headers=H)
+
+    ia = cliente.get("/api/ia/stack/cambios?origen=ia", headers=H).json()["items"][0]
+    r = cliente.post("/api/ia/stack/cambios/revertir", json={"ids": [ia["id"]]}, headers=H).json()
+    assert r["revertidos"] == [] and r["conflictos"][0]["ficha"] == "NestJS"
+    assert _de(cliente, "NestJS")["dominio"] == "avanzado"  # type: ignore[index]
+
+
+def test_quitar_y_revertir_devuelve_la_ficha_con_sus_relaciones(cliente) -> None:  # type: ignore[no-untyped-def]
+    f = _ficha(cliente, "Claude Code", nivel="personal", dominio="avanzado", proyectos=["Brecha"])
+    rel = {"termino": "Coding agéntico", "ficha": "Claude Code", "tipo": "mismo"}
+    assert cliente.post("/api/ia/stack/relaciones", json=rel, headers=H).status_code == 201
+
+    r = cliente.delete(f"/api/ia/stack/fichas/{f['id']}?origen=ia&motivo=Duplicada", headers=H)
+    assert r.status_code == 200
+    assert _de(cliente, "Claude Code") is None
+    assert cliente.get("/api/ia/stack/relaciones", headers=H).json()["items"] == []
+    c = cliente.get("/api/ia/stack/cambios?origen=ia", headers=H).json()["items"][0]
+    assert c["accion"] == "quitar" and c["despues"] is None and "relaciones" not in c["antes"]
+
+    r = cliente.post("/api/ia/stack/cambios/revertir", json={"ids": [c["id"]]}, headers=H).json()
+    assert r["revertidos"] == [c["id"]]
+    vuelta = _de(cliente, "Claude Code")
+    assert vuelta is not None and {**vuelta, "id": f["id"]} == f
+    rels = cliente.get("/api/ia/stack/relaciones", headers=H).json()["items"]
+    assert [(x["termino"], x["ficha"], x["estado"]) for x in rels] == [
+        ("coding agentico", "Claude Code", "confirmada")
+    ]
+
+
+def test_revertir_pide_ids_o_lote(cliente) -> None:  # type: ignore[no-untyped-def]
+    assert cliente.post("/api/ia/stack/cambios/revertir", json={}, headers=H).status_code == 400
+    r = cliente.post("/api/ia/stack/cambios/revertir", json={"ids": [1], "lote": "x"}, headers=H)
+    assert r.status_code == 400

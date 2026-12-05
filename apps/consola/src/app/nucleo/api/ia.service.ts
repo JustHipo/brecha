@@ -99,6 +99,8 @@ export interface DetalleRequisito {
   proyectos: string[];
   deducida: boolean;
   cita: string | null;
+  /** Qué tan bien la dominas (FS-D24); falta en los calces guardados antes de la 0.2.6. */
+  dominio?: DominioFicha | null;
 }
 
 export interface AvisoIaDetalle extends AvisoIa {
@@ -111,6 +113,8 @@ export interface AvisoIaDetalle extends AvisoIa {
 
 // Mi stack (docs/diseno/ficha-skills.md): fichas, relaciones y lo que más sale en rojo.
 export type NivelFicha = 'produccion' | 'personal' | 'curso';
+/** Informativo, lo escribe la persona (FS-D24): no cambia el calce. */
+export type DominioFicha = 'basico' | 'intermedio' | 'avanzado';
 export type TipoFicha = 'herramienta' | 'practica';
 export type TipoRelacion = 'mismo' | 'parecido' | 'cubre';
 export type EstadoRelacion = 'propuesta' | 'confirmada' | 'descartada';
@@ -120,6 +124,7 @@ export interface FichaEntrada {
   anos: number;
   tipo: TipoFicha;
   nivel: NivelFicha | null;
+  dominio: DominioFicha | null;
   proyectos: string[];
   descripcion: string;
 }
@@ -136,6 +141,7 @@ export interface MiStack {
   /** Todos los proyectos usados en tus fichas, para sugerir al escribir. */
   proyectos: string[];
   niveles: NivelFicha[];
+  dominios: DominioFicha[];
   pesos: { nivel: Record<string, number>; parecido: number };
   certezaParaAplicarSola: number;
 }
@@ -187,6 +193,29 @@ export interface Clasificacion {
 
 export interface ConRecalculo {
   recalculados: number;
+}
+
+/** Un cambio en una ficha, con quién lo hizo y cómo estaba antes (ficha-skills.md, F8; FS-D25). */
+export interface CambioFicha {
+  id: number;
+  accion: 'crear' | 'editar' | 'quitar';
+  origen: 'persona' | 'ia';
+  ficha: string;
+  fichaId: number | null;
+  motivo: string | null;
+  lote: string | null;
+  /** Solo en una edición: los campos que cambiaron. */
+  campos: string[];
+  antes: Record<string, unknown> | null;
+  despues: Record<string, unknown> | null;
+  creadoEn: string;
+  revertidoEn: string | null;
+}
+
+export interface Revertidos extends ConRecalculo {
+  revertidos: number[];
+  /** Cambios que no se deshicieron porque la ficha se tocó después. */
+  conflictos: { id: number; ficha: string; mensaje: string }[];
 }
 
 export interface ConteoAvisos {
@@ -317,6 +346,14 @@ export class Ia {
     return this.http.get<{ items: RelacionStack[] }>(`${BASE_IA}/stack/aplicadas-solas`, {
       params,
     });
+  }
+  cambiosDeFichas(origen: 'persona' | 'ia' = 'ia', limite = 50) {
+    return this.http.get<{ items: CambioFicha[] }>(`${BASE_IA}/stack/cambios`, {
+      params: new HttpParams().set('origen', origen).set('limite', limite),
+    });
+  }
+  revertirCambios(p: { ids: number[] } | { lote: string }) {
+    return this.http.post<Revertidos>(`${BASE_IA}/stack/cambios/revertir`, p);
   }
   terminosEnRojo(limite = 30) {
     return this.http.get<{ items: TerminoEnRojo[]; total: number }>(`${BASE_IA}/stack/terminos`, {

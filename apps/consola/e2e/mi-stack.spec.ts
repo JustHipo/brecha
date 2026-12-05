@@ -23,6 +23,7 @@ function simular() {
       anos: 2,
       tipo: 'herramienta',
       nivel: 'produccion',
+      dominio: 'avanzado',
       proyectos: ['Ficticia SA'],
       descripcion: '',
       deducida: false,
@@ -33,6 +34,7 @@ function simular() {
       anos: 1,
       tipo: 'herramienta',
       nivel: null,
+      dominio: null as string | null,
       proyectos: ['Ficticia SA'],
       descripcion: '',
       deducida: false,
@@ -43,6 +45,7 @@ function simular() {
       anos: 1,
       tipo: 'herramienta',
       nivel: 'personal',
+      dominio: null,
       proyectos: ['Proyecto propio'],
       descripcion: 'Uso diario',
       deducida: false,
@@ -81,6 +84,7 @@ function simular() {
       tipo: 'propia',
       por: 'nestjs',
       nivel: 'produccion',
+      dominio: 'avanzado',
       origen: 'persona',
       anosTiene: 2,
       anosPide: 2,
@@ -142,9 +146,43 @@ function simular() {
     requisitos: [],
     detalle: detalle(),
   });
+  // Lo que una IA cambió por MCP (FS-D25): un lote de dos fichas.
+  const cambios = [
+    {
+      id: 31,
+      accion: 'editar',
+      origen: 'ia',
+      ficha: 'Claude Code',
+      fichaId: 3,
+      motivo: 'Juan dio sus dominios',
+      lote: 'L1',
+      campos: ['dominio'],
+      antes: { dominio: null },
+      despues: { dominio: 'avanzado' },
+      creadoEn: new Date().toISOString(),
+      revertidoEn: null as string | null,
+    },
+    {
+      id: 30,
+      accion: 'crear',
+      origen: 'ia',
+      ficha: 'Go',
+      fichaId: 9,
+      motivo: 'Juan dio sus dominios',
+      lote: 'L1',
+      campos: [],
+      antes: null,
+      despues: { nombre: 'Go' },
+      creadoEn: new Date().toISOString(),
+      revertidoEn: null as string | null,
+    },
+  ];
+  const revertirPedidos: unknown[] = [];
   let siguiente = 20;
   return {
+    fichas,
     relaciones,
+    revertirPedidos,
     async rutas(page: Page) {
       await page.route('**/api/ia/stack**', async (r: Route) => {
         const url = new URL(r.request().url());
@@ -157,10 +195,29 @@ function simular() {
               fichas,
               proyectos: ['Ficticia SA', 'Proyecto propio'],
               niveles: ['produccion', 'personal', 'curso'],
+              dominios: ['basico', 'intermedio', 'avanzado'],
               pesos: { nivel: { produccion: 1, personal: 0.8, curso: 0.5 }, parecido: 0.5 },
               certezaParaAplicarSola: 0.9,
             },
           });
+        const editar = ruta.match(/\/fichas\/(\d+)$/);
+        if (editar && metodo === 'PUT') {
+          const b = r.request().postDataJSON();
+          const f = fichas.find((x) => x.id === Number(editar[1]))!;
+          Object.assign(f, b);
+          return r.fulfill({ json: { ficha: f, recalculados: 4 } });
+        }
+        if (ruta.endsWith('/cambios') && metodo === 'GET')
+          return r.fulfill({ json: { items: cambios.filter((c) => !c.revertidoEn) } });
+        if (ruta.endsWith('/cambios/revertir')) {
+          const b = r.request().postDataJSON();
+          revertirPedidos.push(b);
+          const hechos = cambios.filter((c) => (b.ids ? b.ids.includes(c.id) : c.lote === b.lote));
+          for (const c of hechos) c.revertidoEn = '2026-12-05T16:00:00Z';
+          return r.fulfill({
+            json: { revertidos: hechos.map((c) => c.id), conflictos: [], recalculados: 2 },
+          });
+        }
         if (ruta.endsWith('/relaciones') && metodo === 'GET') {
           const estado = url.searchParams.get('estado');
           return r.fulfill({
@@ -255,6 +312,37 @@ test('Mi stack: sugiere nivel, revisa propuestas, estima sin gastar y revierte l
   ).toBeVisible();
   await sinViolaciones(page);
 
+  // Dominio (FS-D24): se elige a mano y «Usar sugerido» no lo borra.
+  await expect(page.locator('[data-ficha="NestJS"] [data-dominio]')).toHaveText('Avanzado');
+  await page
+    .locator('[data-ficha="Angular"]')
+    .getByRole('button', { name: /Editar/ })
+    .click();
+  await page.locator('[data-form-ficha] select[name=dominio]').selectOption('intermedio');
+  await page.locator('[data-form-ficha]').getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.locator('[data-ficha="Angular"] [data-dominio]')).toHaveText('Intermedio');
+  await page.getByRole('button', { name: 'Usar Producción (por Ficticia SA)' }).click();
+  await expect(page.locator('[data-ficha="Angular"]')).toContainText('Producción');
+  expect(sim.fichas.find((x) => x.nombre === 'Angular')).toMatchObject({
+    nivel: 'produccion',
+    dominio: 'intermedio',
+  });
+
+  // Lo que cambió la IA por MCP: se ve con su motivo y se revierte (FS-D25).
+  const cambiosIa = page.locator('[data-cambios-ia]');
+  await expect(cambiosIa).toContainText('motivo: Juan dio sus dominios');
+  await expect(
+    cambiosIa.locator('[data-cambio="Claude Code"] [data-campo="dominio"]'),
+  ).toContainText('dominio: — → pasó a Avanzado');
+  await expect(cambiosIa.getByRole('button', { name: 'Revertir los 2' })).toBeVisible();
+  await sinViolaciones(page);
+  await cambiosIa.getByRole('button', { name: 'Revertir: Creó Go' }).click();
+  await expect(cambiosIa.locator('[data-cambio="Go"]')).toHaveCount(0);
+  await expect(cambiosIa.getByRole('button', { name: 'Revertir los 2' })).toHaveCount(0);
+  await cambiosIa.getByRole('button', { name: 'Revertir: Editó Claude Code' }).click();
+  await expect(cambiosIa).toHaveCount(0);
+  expect(sim.revertirPedidos).toEqual([{ ids: [30] }, { ids: [31] }]);
+
   // La cola por revisar: confirmar cambia el estado y la saca de la lista.
   const propuesta = page.locator('[data-propuesta="coding agentico"]');
   await expect(propuesta).toContainText('en 3 avisos');
@@ -282,6 +370,9 @@ test('Aviso: una brecha falsa pasa a «Cumples» con «Lo tengo con otro nombre�
 
   await expect(page.locator('[data-grupo="porCubrir"]')).toContainText('Por cubrir (1)');
   await expect(page.getByText('al menos 2 años con NestJS')).toBeVisible();
+  await expect(page.locator('[data-requisito="NestJS"] ~ div [data-dominio]')).toHaveText(
+    'dominio Avanzado',
+  );
   await expect(
     page.locator('[data-requisito="NestJS"] ~ div [data-nivel="produccion"]'),
   ).toHaveCount(1);

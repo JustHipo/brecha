@@ -186,6 +186,70 @@ Tres tablas nuevas en el servicio con IA (Alembic `0007`), en vez de listas dent
 
 **Medición** (5-dic, la misma exportación de tu base que en F1, sin escribir en ella; todavía sin tus fichas ni relaciones): 102 avisos; marcas rojas de 586 a 525 (−61, 10 %), 8 en ámbar (menos años) y calce medio de 53,0 a 57,0. Siguen rojas React 38, GCP 20 y RAG 14, como debe ser. La semilla de Wikidata no cambió ninguno de tus avisos: sus alias son variantes de nombres que tus avisos ya escriben igual. Lo que queda de rojo falso (Express 4, Cursor 4, Arquitectura hexagonal 4, Integraciones 4, Coding agéntico…) baja cuando cargues tus fichas y confirmes relaciones en Mi stack, o con la pasada en lote, que pide estimar el costo y tu sí antes (FS-D19).
 
+### F7: Dominio de cada ficha (FS-D24)
+**Estado**: ✅ Completado (rama `ficha-dominio` desde `main`, con checkpoint de Juan por fase)
+- F7.1 servicio con IA: columna `dominio` (migración 0008), API de fichas (crear y editar, validado), `dominios` en `GET /api/ia/stack` y el dominio en el detalle del aviso. ✅
+- F7.2 consola: selector en la ficha de Mi stack (con columna «Dominio» en la tabla) y el dominio junto a la marca de nivel en el aviso. «Usar sugerido» y editar no lo borran. ✅
+- F7.3 MCP: `ver_mi_stack` con el dominio de cada ficha y la lista `sinDominio`; las instrucciones explican que es informativo. ✅
+
+**Archivos modificados (F7.1)**:
+| Archivo | Cambio |
+|---|---|
+| `services/ia/src/ia/dominio/calce.py` | `DOMINIOS`; `dominio` en `Ficha`, `Coincidencia` y `DetalleDeRequisito` (no entra en `valor()`) |
+| `services/ia/alembic/versions/20261205_0008_dominio_de_ficha.py`, `infraestructura/postgres/tablas.py`, `stack.py`, `avisos.py` | Columna nueva y su lectura y escritura, también en el detalle guardado |
+| `services/ia/src/ia/entradas/api.py` | `dominio` en `FichaEntrada` y en la vista; `dominios` en `GET /api/ia/stack` |
+| `services/ia/tests/test_api_stack.py` | Prueba: se guarda, sale en el detalle, no cambia el calce y «experto» da 400 |
+
+**Archivos modificados (F7.2)**:
+| Archivo | Cambio |
+|---|---|
+| `apps/consola/src/app/nucleo/api/ia.service.ts` | Tipo `DominioFicha`; `dominio` en `FichaEntrada` y en `DetalleRequisito`; `dominios` en `MiStack` |
+| `apps/consola/src/app/funciones/stack/reglas.ts`, `mi-stack.ts` | `DOMINIOS`; columna «Dominio» en la tabla y selector con ayuda en el formulario; editar y «Usar sugerido» lo conservan |
+| `apps/consola/src/app/funciones/avisos/requisito.ts` | «dominio Avanzado» junto a la marca de nivel, si la ficha lo tiene |
+| `apps/consola/public/i18n/es.json`, `en.json` | Textos del dominio (`miStack.dominio*`, `avisos.dominio`) |
+| `apps/consola/src/app/funciones/stack/mi-stack.store.spec.ts`, `e2e/mi-stack.spec.ts` | Fixtures con dominio; e2e: elegirlo, que «Usar sugerido» no lo borre y verlo en el aviso |
+
+**Archivos modificados (F7.3)**:
+| Archivo | Cambio |
+|---|---|
+| `services/nucleo/src/stack/aplicacion/puertos.ts`, `casos-de-stack.ts` | `dominio` en `FichaDeStack`; `ver_mi_stack` lo devuelve por ficha y agrega `sinDominio` |
+| `services/nucleo/src/stack/infraestructura/mcp-stack.ts` | Instrucciones y descripción de `ver_mi_stack` con el dominio |
+| `services/nucleo/src/stack/aplicacion/casos-de-stack.spec.ts`, `infraestructura/mcp-stack.spec.ts` | Pruebas del dominio y de `sinDominio`, también por MCP |
+
+### F8: Mi stack editable por MCP (FS-D25)
+**Estado**: ✅ Completado (misma rama `ficha-dominio` y mismo PR que F7, a pedido de Juan; de corrido, con pruebas entre fases)
+- F8.1 servicio con IA: historial `ia.cambio_ficha` (migración 0009), lote de fichas (todo o nada, un recálculo), lista de cambios y revertir por id o por lote. ✅
+- F8.2 núcleo y MCP: `crear_fichas`, `editar_fichas` (una o varias, parcial, también el dominio), `quitar_ficha`, `ver_cambios_de_stack` y `revertir_cambios_de_stack`, siempre con origen ia y motivo; `ver_mi_stack` suma `cambiosRecientes` (lo que una IA escribió en los últimos 30 días y sigue sin revertir). Las instrucciones del servidor piden el sí de la persona y mostrarle la lista antes de tocar varias fichas. ✅
+- F8.3 consola: «Cambios hechos por la IA» en Mi stack (últimos 30 días, agrupados por lote con su motivo y qué campo pasó de qué a qué), con Revertir por cambio o «Revertir los N» por lote; si la persona cambió la ficha después, avisa y no la pisa. ✅
+
+**Archivos modificados (F8.1)**:
+| Archivo | Cambio |
+|---|---|
+| `services/ia/alembic/versions/20261205_0009_cambios_de_ficha.py`, `infraestructura/postgres/tablas.py` | Tabla `ia.cambio_ficha`: acción, origen, ficha, antes y después (con las relaciones si se quitó), motivo, lote, revertido |
+| `services/ia/src/ia/infraestructura/postgres/stack.py` | Crear, editar y quitar anotan el cambio en la misma transacción; `aplicar_lote`; `cambios`; `revertir` con conflictos |
+| `services/ia/src/ia/entradas/api.py` | `origen` y `motivo` en fichas; `POST /fichas/lote`, `GET /cambios`, `POST /cambios/revertir` |
+| `services/ia/tests/test_api_stack.py` | Motivo obligatorio para la IA, historial, lote atómico y parcial, conflicto al revertir, quitar y revertir con relaciones |
+
+**Archivos modificados (F8.2)**:
+| Archivo | Cambio |
+|---|---|
+| `services/nucleo/src/stack/aplicacion/puertos.ts`, `casos-de-stack.ts` | Lote, quitar, cambios y revertir en el puerto; casos con motivo obligatorio, límites, búsqueda por nombre y la lista de fichas si una no existe |
+| `services/nucleo/src/stack/infraestructura/stack-http.ts` | Rutas nuevas (también DELETE) y `FICHA_REPETIDA` del servicio con IA pasa como `YA_EXISTE` |
+| `services/nucleo/src/stack/infraestructura/mcp-stack.ts` | Las 5 herramientas y las instrucciones: solo lo pedido o aprobado, lista antes de tocar varias |
+| `services/nucleo/src/stack/**/*.spec.ts`, `postulaciones/infraestructura/mcp/mcp.spec.ts` | Casos, MCP contra un servicio simulado y la lista de herramientas (70) |
+
+**Prueba real** (Brecha de prueba: núcleo 4310 e IA 4410 sobre la base de pruebas, 4 avisos y 6 fichas ficticias): 70 herramientas. Por MCP, sin motivo se rechaza; un lote de dominios editó 3 fichas y dejó Python en «sin cambios», sin mover ningún calce; crear con un nombre repetido dio `YA_EXISTE` sin crear nada; «Go» se creó; una ficha inexistente devolvió la lista; quitar Fastify se llevó su relación. La persona cambió Angular desde la consola y, al revertir el lote, NestJS y PostgreSQL volvieron y Angular quedó en conflicto, sin pisarse; revertir la baja devolvió Fastify con su relación «express». 16 de 16 comprobaciones.
+
+**Archivos modificados (F8.3)**:
+| Archivo | Cambio |
+|---|---|
+| `apps/consola/src/app/nucleo/api/ia.service.ts` | `CambioFicha`, `Revertidos`; `cambiosDeFichas` y `revertirCambios` |
+| `apps/consola/src/app/funciones/stack/mi-stack.store.ts`, `mi-stack.ts` | Carga los cambios de la IA de los últimos 30 días; sección por lote con Revertir y avisos de lo revertido y de los conflictos |
+| `apps/consola/public/i18n/es.json`, `en.json` | Textos `miStack.cambios.*` |
+| `apps/consola/src/app/funciones/stack/mi-stack.store.spec.ts`, `e2e/mi-stack.spec.ts` | Carga, filtro de días y revertir; e2e con lote de dos, revertir uno por uno y axe |
+
+**Validación en la consola** (Brecha de prueba, 4210): la IA editó por MCP 3 fichas con su motivo; Mi stack las mostró como un lote («dominio: — → Avanzado», «proyectos: Proyecto propio → Proyecto propio, Brecha»), «Revertir los 3» las dejó como estaban («3 cambios revertidos: 4 avisos recalcularon su calce»), y revertir la edición de Angular, que la persona había cambiado después, avisó del conflicto sin pisarla. Las pruebas encontraron dos textos pegados para lector de pantalla («pasó aAvanzado», «CREÓGo»), ya corregidos.
+
 Cada fase cierra con checkpoint. Rama `ficha-skills` desde `main`, PR hacia `main`; merge solo con CI verde y tu sí (P-BRECHA-GIT).
 
 ## 8. Decisiones
@@ -228,5 +292,7 @@ Para confirmar uno por uno, no se cargan solos: Function calling, Tool use → T
 | FS-D21 | La clasificación de términos es una llamada aparte y en lote (60 por llamada), no parte del análisis del aviso: así se estima y se avisa el costo antes (FS-D19) y un aviso no paga por términos ya vistos. Reemplaza la primera mitad de FS-D12 | Claude (5-dic, en F3) |
 | FS-D22 | `ALIAS` y `CUBRE` siguen en el código como reglas base (origen «regla») y no se copian a la base: así una versión nueva los mejora sin migrar datos. Ajusta FS-D4 | Claude (5-dic, en F2) |
 | FS-D23 | La semilla de Wikidata se cura a mano (`EXCLUIDOS`) y vive como módulo de Python | Claude (5-dic, en F3) |
+| FS-D24 | Cada ficha tiene además un **dominio** opcional (básico, intermedio o avanzado) que escribe la persona a mano. Es informativo: no pesa en el calce y los pesos de FS-D15 siguen iguales. Complementa FS-D17: los tres niveles de uso se mantienen. La IA lo lee para preparar postulaciones, pero no lo escribe (FS-D7) | Juan (5-dic, vía la sesión «Brecha · revisión de Mi stack») |
+| FS-D25 | Ajusta FS-D7: una IA conectada por MCP **puede escribir** fichas (crear, editar, también en lote, y quitar), pero solo lo que la persona pidió o aprobó en la conversación. Cada cambio guarda origen, motivo (obligatorio si es de la IA) y cómo estaba antes, y se revierte desde Mi stack; revertir no pisa lo que la persona cambió después | Juan (5-dic, vía la sesión «Nuevo MCP Brecha: acciones del stack»: «tu decisión pide tu sí, no prohíbe que la IA escriba») + Claude (historial y conflictos) |
 
 Juan dio «Continuar» al checkpoint del plan v2 el 5-dic: se arranca F1.

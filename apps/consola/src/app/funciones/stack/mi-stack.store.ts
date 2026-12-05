@@ -2,11 +2,13 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom, type Observable } from 'rxjs';
 import {
   Ia,
+  type CambioFicha,
   type Clasificacion,
   type FichaEntrada,
   type MiStack,
   type NuevaRelacion,
   type RelacionStack,
+  type Revertidos,
   type TerminoEnRojo,
   type TipoRelacion,
 } from '../../nucleo/api/ia.service';
@@ -34,6 +36,8 @@ export class MiStackStore {
   readonly propuestas = signal<RelacionStack[]>([]);
   readonly confirmadas = signal<RelacionStack[]>([]);
   readonly aplicadasSolas = signal<RelacionStack[]>([]);
+  /** Lo que una IA cambió en tus fichas por MCP y sigue sin revertir (FS-D25). */
+  readonly cambiosIa = signal<CambioFicha[]>([]);
   readonly terminos = signal<TerminoEnRojo[]>([]);
   readonly totalTerminos = signal(0);
   readonly cargando = signal(false);
@@ -49,12 +53,13 @@ export class MiStackStore {
   async cargar(): Promise<void> {
     this.cargando.set(true);
     try {
-      const [stack, propuestas, confirmadas, solas, terminos] = await Promise.all([
+      const [stack, propuestas, confirmadas, solas, terminos, cambios] = await Promise.all([
         firstValueFrom(this.ia.miStack()),
         firstValueFrom(this.ia.relaciones('propuesta')),
         firstValueFrom(this.ia.relaciones('confirmada')),
         firstValueFrom(this.ia.aplicadasSolas(haceDias(DIAS_APLICADAS_SOLAS))),
         firstValueFrom(this.ia.terminosEnRojo(30)),
+        firstValueFrom(this.ia.cambiosDeFichas('ia')),
       ]);
       this.stack.set(stack);
       this.propuestas.set(propuestas.items);
@@ -62,6 +67,9 @@ export class MiStackStore {
       this.aplicadasSolas.set(solas.items.filter((r) => r.estado === 'confirmada'));
       this.terminos.set(terminos.items);
       this.totalTerminos.set(terminos.total);
+      // Como lo aplicado solo: lo de los últimos días, para que la lista no crezca sin fin.
+      const desde = Date.parse(haceDias(DIAS_APLICADAS_SOLAS));
+      this.cambiosIa.set(cambios.items.filter((c) => Date.parse(c.creadoEn) >= desde));
       this.error.set(null);
     } catch (e) {
       this.error.set(aError(e));
@@ -97,6 +105,17 @@ export class MiStackStore {
 
   borrarFicha(id: number): Promise<Resultado> {
     return this.cambiar(this.ia.borrarFicha(id));
+  }
+
+  /** Deshace cambios de la IA; los que chocan con algo que cambiaste después vuelven en `conflictos`. */
+  async revertirCambios(p: { ids: number[] } | { lote: string }): Promise<Resultado<Revertidos>> {
+    try {
+      const r = await firstValueFrom(this.ia.revertirCambios(p));
+      await this.cargar();
+      return { ok: true, valor: r };
+    } catch (e) {
+      return { ok: false, error: aError(e) };
+    }
   }
 
   fijarAnosTotales(n: number): Promise<Resultado> {

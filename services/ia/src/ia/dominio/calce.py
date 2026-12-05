@@ -216,6 +216,8 @@ class Requisito:
 # ── Ficha por skill (ficha-skills.md, F2) ──────────────────────────────────────────────────────────
 
 NIVELES = ("produccion", "personal", "curso")
+# Qué tan bien la domina, según la persona (FS-D24). Informativo: no pesa en el calce.
+DOMINIOS = ("basico", "intermedio", "avanzado")
 # Cuánto vale tenerla según el nivel (FS-D15). Sin nivel cuenta completo: así el perfil migrado
 # da el mismo calce que antes de cargar niveles.
 PESO_NIVEL: dict[str | None, float] = {"produccion": 1.0, "personal": 0.8, "curso": 0.5, None: 1.0}
@@ -237,6 +239,7 @@ class Ficha:
     descripcion: str = ""
     deducida: bool = False
     id: int | None = None
+    dominio: str | None = None
 
 
 @dataclass(frozen=True)
@@ -269,6 +272,7 @@ class Coincidencia:
     origen: str  # persona, regla, ia o wikidata
     proyectos: tuple[str, ...] = ()
     deducida: bool = False
+    dominio: str | None = None
 
     def valor(self, anos_pedidos: int | None) -> float:
         v = PESO_NIVEL.get(self.nivel, 1.0) * (PESO_PARECIDO if self.tipo == "parecido" else 1.0)
@@ -331,6 +335,7 @@ class Perfil:
                     origen,
                     f.proyectos,
                     f.deducida,
+                    f.dominio,
                 )
             )
 
@@ -381,6 +386,7 @@ class DetalleDeRequisito:
     proyectos: tuple[str, ...] = ()
     deducida: bool = False
     cita: str | None = None
+    dominio: str | None = None
 
 
 @dataclass(frozen=True)
@@ -446,6 +452,7 @@ def calcular_calce(perfil: Perfil, requisitos: list[Requisito]) -> Calce | None:
                 c.proyectos,
                 c.deducida,
                 r.cita,
+                c.dominio,
             )
         )
     return Calce(
