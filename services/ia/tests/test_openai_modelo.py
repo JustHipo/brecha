@@ -148,9 +148,9 @@ def test_analizar_aviso_devuelve_requisitos() -> None:
         respuesta(
             {
                 "requisitos": [
-                    {"nombre": "NestJS", "obligatorio": True, "anos": 2},
-                    {"nombre": " ", "obligatorio": False, "anos": None},
-                    {"nombre": "AWS", "obligatorio": False, "anos": None},
+                    {"nombre": "NestJS", "obligatorio": True, "anos": 2, "cita": "2 años con NestJS"},
+                    {"nombre": " ", "obligatorio": False, "anos": None, "cita": None},
+                    {"nombre": "AWS", "obligatorio": False, "anos": None, "cita": ""},
                 ],
                 "anos_totales": 3,
             }
@@ -158,9 +158,45 @@ def test_analizar_aviso_devuelve_requisitos() -> None:
     )
     a = Aviso("https://ejemplo.test/1", "Backend", "Ficticia", "otra", "remoto", "manual", "NestJS 2 años")
     reqs, uso = s.modelo().analizar_aviso(a)
-    assert reqs == [Requisito("NestJS", True, 2), Requisito("AWS", False, None)]
+    assert reqs == [Requisito("NestJS", True, 2, "2 años con NestJS"), Requisito("AWS", False, None)]
     assert uso.tokens_entrada == 700
     assert "NestJS 2 años" in s.pedidos[0].content.decode()
+
+
+def test_clasificar_terminos_manda_fichas_y_terminos() -> None:
+    s = Simulado(
+        respuesta(
+            {
+                "terminos": [
+                    {
+                        "termino": "tool use",
+                        "ficha": "Tool calling",
+                        "tipo": "mismo",
+                        "certeza": 0.95,
+                        "motivo": "x",
+                    },
+                    {"termino": "django", "ficha": None, "tipo": "ninguna", "certeza": 0.9, "motivo": "y"},
+                    {
+                        "termino": "express",
+                        "ficha": "Fastify",
+                        "tipo": "parecido",
+                        "certeza": 0.7,
+                        "motivo": "z",
+                    },
+                ]
+            }
+        )
+    )
+    props, _ = s.modelo().clasificar_terminos(
+        ["tool use", "django", "express"], [("Tool calling", "uPlanner"), ("Fastify", "")]
+    )
+    assert [(p.termino, p.ficha, p.tipo) for p in props] == [
+        ("tool use", "Tool calling", "mismo"),
+        ("django", None, None),
+        ("express", "Fastify", "parecido"),
+    ]
+    enviado = s.pedidos[0].content.decode()
+    assert "Tool calling: uPlanner" in enviado and "- express" in enviado
 
 
 def test_embeber_ordena_por_indice() -> None:

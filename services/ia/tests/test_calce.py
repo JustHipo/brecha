@@ -146,3 +146,23 @@ def test_las_brechas_reales_siguen_rojas() -> None:
     p = Perfil({"Vue 3": 1.3, "AWS (ECS)": 0.5, "PostgreSQL": 1.3, "Node.js": 1.3}, 2)
     for r in ("React", "GCP", "RAG", "Next.js", "Azure", "MongoDB", "Django", "Express"):
         assert p.anos_en(r) is None, r
+
+
+def test_semilla_de_wikidata_calza_como_mismo_y_viene_curada() -> None:
+    from ia.dominio.calce import DetalleDeRequisito
+    from ia.dominio.semilla_wikidata import SEMILLA
+
+    c = calcular_calce(Perfil({"Microsoft SQL Server": 2, "Ruby on Rails": 1}, 2), [
+        Requisito("MS SQL Server", True),
+        Requisito("RoR", True),
+    ])  # fmt: skip
+    assert c is not None and c.puntaje == 100
+    d: DetalleDeRequisito = c.detalle[0]
+    assert (d.ficha, d.tipo, d.origen) == ("Microsoft SQL Server", "mismo", "wikidata")
+    # Los alias revisados a mano que darían verde falso no están (otro idioma, otra cosa).
+    for malo in ("azul", "bashkir", "framework java", "microsoft java", "sora", "twitter snowflake"):
+        assert malo not in SEMILLA
+    # React y Vue (y Angular) nunca se vuelven lo mismo por la semilla.
+    marcos = {"react", "vue", "vue.js", "angular"}
+    assert not any(k in marcos and v in marcos and k != v for k, v in SEMILLA.items())
+    assert calcular_calce(Perfil({"React": 2}, 2), [Requisito("Vue", True)]).puntaje == 0  # type: ignore[union-attr]

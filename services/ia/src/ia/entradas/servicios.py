@@ -18,6 +18,12 @@ from ia.aplicacion.casos.avisos import (
     TraerAvisosDelNucleo,
     VincularConPostulaciones,
 )
+from ia.aplicacion.casos.stack import (
+    MAXIMO_AUTOMATICO,
+    ClasificarTerminos,
+    ResultadoDeClasificacion,
+    contar_terminos,
+)
 from ia.aplicacion.puertos import (
     Credenciales,
     EnlaceConNucleo,
@@ -32,6 +38,7 @@ from ia.infraestructura.openai_modelo import ModeloOpenAI
 from ia.infraestructura.postgres.avisos import RepositorioPostgresDeAvisos, RepositorioPostgresDePerfil
 from ia.infraestructura.postgres.correos import TrazasPostgres
 from ia.infraestructura.postgres.motor import crear_motor
+from ia.infraestructura.postgres.stack import RepositorioPostgresDeStack
 
 CANDADO_AVISOS = 0x42524543  # «BREC»
 
@@ -69,6 +76,10 @@ class Servicios:
     @cached_property
     def perfiles(self) -> RepositorioPostgresDePerfil:
         return RepositorioPostgresDePerfil(self.motor)
+
+    @cached_property
+    def stack(self) -> RepositorioPostgresDeStack:
+        return RepositorioPostgresDeStack(self.motor)
 
     @cached_property
     def trazas(self) -> TrazasPostgres:
@@ -135,6 +146,7 @@ class Servicios:
                 m, self.avisos, self.trazas, ahora, self.cfg.openai_precio_embeddings
             ).ejecutar()
             salida["indexado"] = {"indexados": i.indexados, "costoUsd": i.costo_usd, "error": i.error}
+        salida["stack"] = self._aprender_terminos()
         try:
             v = VincularConPostulaciones(self.avisos, self.nucleo()).ejecutar()
             salida["vinculos"] = {
@@ -148,6 +160,36 @@ class Servicios:
 
     def recalcular_calces(self) -> int:
         return RecalcularCalces(self.avisos, self.perfiles).ejecutar()
+
+    # ── Ficha por skill (docs/diseno/ficha-skills.md §6) ────────────────────────
+
+    def registrar_terminos(self) -> int:
+        conteo = contar_terminos(self.avisos.analizados())
+        self.stack.registrar_terminos(conteo)
+        return len(conteo)
+
+    def clasificar_terminos(self, estimar: bool, maximo: int | None = None) -> ResultadoDeClasificacion:
+        caso = ClasificarTerminos(self.modelo(), self.stack, self.trazas, ahora, self.precios)
+        r = caso.ejecutar(self.avisos.analizados(), estimar=estimar, maximo=maximo)
+        if r.propuestas:
+            self.recalcular_calces()
+        return r
+
+    def _aprender_terminos(self) -> dict[str, Any]:
+        """Tras analizar: cuenta los términos y, si son pocos los nuevos en rojo, los clasifica sin preguntar.
+        La primera tanda grande (avisos viejos) se estima y la confirma la persona (FS-D19)."""
+        n = self.registrar_terminos()
+        if not self.hay_modelo():
+            return {"terminos": n}
+        r = self.clasificar_terminos(estimar=False, maximo=MAXIMO_AUTOMATICO)
+        return {
+            "terminos": n,
+            "pendientes": r.terminos,
+            "propuestas": r.propuestas,
+            "aplicadasSolas": [a.termino for a in r.aplicadas_solas],
+            "costoUsd": r.costo_usd,
+            "error": r.error,
+        }
 
     def preguntar(self, pregunta: str) -> ResultadoDePregunta:
         m = self.modelo()

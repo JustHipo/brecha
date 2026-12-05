@@ -105,6 +105,7 @@ aviso = Table(
     Column("vinculo_enviado", String(60)),
     Column("embedding", Vector(1536)),
     Column("embedding_modelo", String(100)),
+    Column("detalle", JSONB),  # el calce requisito por requisito (ficha-skills.md, F2)
     Column("creado_en", DateTime(timezone=True), nullable=False),
     Column("actualizado_en", DateTime(timezone=True), nullable=False),
 )
@@ -116,6 +117,49 @@ perfil = Table(
     Column("herramientas", JSONB, nullable=False),
     Column("anos_totales", Float, nullable=False),
     Column("actualizado_en", DateTime(timezone=True), nullable=False),
+)
+
+# ── Ficha por skill (docs/diseno/ficha-skills.md §4) ──────────────────────────────
+
+ficha = Table(
+    "ficha",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("nombre", String(80), nullable=False, unique=True),
+    Column("tipo", String(20), nullable=False, server_default="herramienta"),
+    Column("nivel", String(20)),
+    Column("anos", Float, nullable=False),
+    Column("proyectos", JSONB, nullable=False, server_default="[]"),
+    Column("descripcion", Text, nullable=False, server_default=""),
+    Column("deducida", Boolean, nullable=False, server_default="false"),
+    Column("creada_en", DateTime(timezone=True), nullable=False),
+    Column("actualizada_en", DateTime(timezone=True), nullable=False),
+)
+
+termino = Table(
+    "termino",
+    metadata,
+    Column("clave", String(200), primary_key=True),
+    Column("texto", String(200), nullable=False),
+    Column("apariciones", Integer, nullable=False, server_default="0"),
+    Column("visto_en", DateTime(timezone=True), nullable=False),
+    Column("clasificado_en", DateTime(timezone=True)),  # la IA ya lo miró, haya o no propuesto algo
+)
+
+relacion = Table(
+    "relacion",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("termino", String(200), nullable=False),
+    Column("ficha_id", Integer, ForeignKey("ia.ficha.id", ondelete="CASCADE"), nullable=False),
+    Column("tipo", String(20), nullable=False),
+    Column("certeza", Float, nullable=False),
+    Column("origen", String(20), nullable=False),
+    Column("estado", String(20), nullable=False),
+    Column("aplicada_sola", Boolean, nullable=False, server_default="false"),
+    Column("motivo", String(300)),
+    Column("creada_en", DateTime(timezone=True), nullable=False),
+    Column("decidida_en", DateTime(timezone=True)),
 )
 
 aviso_red = Table(

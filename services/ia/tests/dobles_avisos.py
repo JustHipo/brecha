@@ -10,6 +10,7 @@ from ia.aplicacion.puertos import (
     AvisoParaResponder,
     ErrorDeModelo,
     FiltrosDeAvisos,
+    PropuestaDeTermino,
     Traza,
     Uso,
 )
@@ -104,10 +105,30 @@ class ModeloFalso:
 
     modelo_embeddings = "falso-emb"
 
-    def __init__(self, error: ErrorDeModelo | None = None, cita: list[str] | None = None) -> None:
+    def __init__(
+        self,
+        error: ErrorDeModelo | None = None,
+        cita: list[str] | None = None,
+        terminos: dict[str, tuple[str, str, float]] | None = None,
+    ) -> None:
         self.error = error
         self.cita = cita
         self.llamadas = 0
+        # término → (ficha, tipo, certeza) que «propone la IA»; lo demás vuelve como ninguna.
+        self.terminos = terminos or {}
+        self.terminos_pedidos: list[list[str]] = []
+
+    def clasificar_terminos(
+        self, terminos: list[str], fichas: list[tuple[str, str]]
+    ) -> tuple[list[PropuestaDeTermino], Uso]:
+        if self.error:
+            raise self.error
+        self.terminos_pedidos.append(list(terminos))
+        salida = []
+        for t in terminos:
+            ficha, tipo, certeza = self.terminos.get(t, (None, None, 0.0))
+            salida.append(PropuestaDeTermino(t, ficha, tipo, certeza, "falso"))
+        return salida, USO
 
     def analizar_aviso(self, aviso: Aviso) -> tuple[list[Requisito], Uso]:
         self.llamadas += 1

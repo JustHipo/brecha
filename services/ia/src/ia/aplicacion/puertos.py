@@ -359,6 +359,23 @@ class AnalizadorDeAvisos(Protocol):
     def analizar_aviso(self, aviso: Aviso) -> tuple[list[Requisito], Uso]: ...
 
 
+@dataclass(frozen=True)
+class PropuestaDeTermino:
+    """Lo que la IA cree de un término de los avisos frente a las fichas de la persona (ficha-skills §6)."""
+
+    termino: str
+    ficha: str | None  # None: no se parece a ninguna ficha
+    tipo: str | None = None  # mismo, parecido o cubre
+    certeza: float = 0.0
+    motivo: str = ""
+
+
+class ClasificadorDeTerminos(Protocol):
+    def clasificar_terminos(
+        self, terminos: list[str], fichas: list[tuple[str, str]]
+    ) -> tuple[list[PropuestaDeTermino], Uso]: ...
+
+
 class Embeddings(Protocol):
     modelo_embeddings: str
 
