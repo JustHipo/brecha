@@ -74,9 +74,21 @@ Tres tablas nuevas en el servicio con IA (Alembic `0007`), en vez de listas dent
 ## 7. Fases
 
 ### F1: Calce más fino, sin ficha
-**Estado**: ⬜ Pendiente
+**Estado**: ✅ Implementado el 5-dic-2026 en la rama `ficha-skills`; falta el checkpoint de Juan
 - Grupos de alternativas en `Requisito`, lectura de paréntesis y marcas de deseable, prompt que separa «o» de «y», alias comunes nuevos (Function calling, Code review, Inglés C1, Amazon ECS…).
 - **Hecho cuando:** las pruebas unitarias pasan y, recalculando tu base, `SQL/NoSQL`, `React o Angular`, `ECS` e `Inglés C1` calzan como deben. Sin cambio de pantallas.
+
+**Archivos modificados**:
+| Archivo | Cambio |
+|---|---|
+| `services/ia/src/ia/dominio/calce.py` | `opciones()` (alternativas con «/», « o », « or », «|»; paréntesis por dentro y por fuera; inglés con nivel), `UNIDOS` (CI/CD, Pub/Sub, PL/SQL…), marcas de deseable, unos 50 sinónimos comunes en `ALIAS` y coberturas nuevas en `CUBRE` (cloud, ORM, migraciones, bases de datos, autenticación, inteligencia artificial) |
+| `services/ia/src/ia/infraestructura/openai_modelo.py` | `PROMPT_AVISO`: alternativas en un solo requisito con « o »; si pide las dos, requisitos separados |
+| `services/ia/tests/test_calce.py` | 10 pruebas nuevas con los casos medidos |
+
+**Medición** (5-dic, tu base real recalculada fuera de la app instalada, sin escribir en ella): 102 avisos ligados con calce; marcas rojas de 586 a 533 (−53, 9 %) y calce medio de 53,0 a 57,0. Salieron Cloud, Code review, APIs de LLM, OpenAI API, IA, Monitoreo, ORM, Colas, ECS, Inglés C1, Function calling, React o Angular, SQL/NoSQL, AWS/Azure (plus), entre otras. Siguen rojas React 38, GCP 20, RAG 14, Next.js 10, Azure 9 y MongoDB 7. Lo propio de Juan (Coding agéntico → Claude Code, Cursor, Jest, Express…) espera las fichas y relaciones de F2 a F5.
+
+**Problemas encontrados:** al partir por «/», «PL/SQL» calzaba con PostgreSQL por «sql» (verde falso). Las pruebas con base de datos no corren en local porque Docker está apagado.
+**Soluciones aplicadas:** «PL/SQL», «PL/pgSQL» y «AS/400» van en `UNIDOS`, con prueba; las pruebas con base de datos las corre el CI.
 
 ### F2: Fichas, términos y relaciones
 **Estado**: ⬜ Pendiente

@@ -140,6 +140,8 @@ PROMPT_AVISO = """Extraes los requisitos de un aviso de empleo para Brecha. Resp
 - requisitos: cada herramienta, lenguaje, framework, plataforma o práctica técnica que pide el aviso
   (por ejemplo «Python», «NestJS», «PostgreSQL», «Docker», «AWS», «CI/CD», «inglés»).
   Usa el nombre corto y conocido, sin versiones. No incluyas habilidades blandas ni títulos universitarios.
+  Si el aviso acepta una u otra («React o Angular», «AWS o GCP»), escríbelas en un solo requisito
+  separadas por « o ». Si pide las dos, van como requisitos separados.
 - obligatorio: true si el aviso lo exige; false si dice deseable, «plus», «valorable»,
   «nice to have» u opcional.
 - anos: años de experiencia que pide para ESA herramienta, solo si lo dice; si no, null.
