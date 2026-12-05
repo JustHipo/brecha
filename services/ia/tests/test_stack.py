@@ -109,6 +109,10 @@ def test_contar_y_rojos_por_alternativa() -> None:
     ]
     conteo = contar_terminos(avisos)
     assert conteo["react"][1] == 2 and conteo["angular"][1] == 1 and conteo["fastify"][1] == 1
+    # El texto de una alternativa es el trozo como lo escribió el aviso, no la clave.
+    assert conteo["angular"][0] == "Angular" and conteo["react"][0] == "React"
+    otro = contar_terminos([guardado(3, Requisito("AWS (ECS)", True))])
+    assert {k: v[0] for k, v in otro.items()} == {"aws (ecs)": "AWS (ECS)", "ecs": "ECS", "aws": "AWS"}
     r = rojos(avisos)
     assert r["react"] == 2 and r["angular"] == 1 and "fastify" not in r
 

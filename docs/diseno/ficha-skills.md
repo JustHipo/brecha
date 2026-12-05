@@ -2,7 +2,7 @@
 
 Escrito el 5-dic-2026 sobre `main` (`a90a6ec`, versión 0.2.4). Pedido de Juan, traído por la sesión «Empleo · Operación diaria»: una ficha por cada herramienta con nivel de confianza (cuánto la usó), proyectos y nombres relacionados, para que el calce deje de marcar rojo lo que Juan sí sabe pero el aviso nombra distinto.
 
-**Estado:** plan v2 aprobado; en implementación de corrido (F1 a F4 hechas el 5-dic-2026, ver §7). La v1 (fichas con listas de palabras adentro) la respondió Juan en el artifact «Plan ficha por skill» (https://claude.ai/artifact/5gWBtXxWXicn4fY7tVbCkD) el 5-dic; sus respuestas quedan guardadas ahí con los ids P1 a P7. La v2 nace de esas respuestas y de la conversación por chat del mismo día: Juan pidió relaciones con su propia seguridad (tablas cruzadas), dobles bien resueltos, una descripción de uso y una forma de escalar sin ajustes a mano. Juan aprobó ajustar el plan con fichas y relaciones el 5-dic. Decisiones FS-D1 en adelante.
+**Estado:** plan v2 aprobado; en implementación de corrido (F1 a F4 y la parte técnica de F5 hechas el 5-dic-2026, ver §7). La v1 (fichas con listas de palabras adentro) la respondió Juan en el artifact «Plan ficha por skill» (https://claude.ai/artifact/5gWBtXxWXicn4fY7tVbCkD) el 5-dic; sus respuestas quedan guardadas ahí con los ids P1 a P7. La v2 nace de esas respuestas y de la conversación por chat del mismo día: Juan pidió relaciones con su propia seguridad (tablas cruzadas), dobles bien resueltos, una descripción de uso y una forma de escalar sin ajustes a mano. Juan aprobó ajustar el plan con fichas y relaciones el 5-dic. Decisiones FS-D1 en adelante.
 
 ## 1. Qué cambia para ti
 
@@ -146,10 +146,26 @@ Tres tablas nuevas en el servicio con IA (Alembic `0007`), en vez de listas dent
 **Soluciones aplicadas:** el texto sale de los avisos y la API dice `propuestaPendiente` y `descartada` por separado; el `dist` del núcleo en el worktree era del 24-nov (recompilado, 31 e2e en verde); la prueba de arriendos agendaba una visita fija el 1-dic-2026, ya pasada: ahora la agenda una semana adelante.
 
 ### F5: MCP y carga contigo
-**Estado**: ⬜ Pendiente
+**Estado**: 🔄 La parte técnica está hecha (5-dic-2026). Falta «cargar contigo»: necesita a Juan, porque Claude solo propone y no escribe experiencia (FS-D7)
 - MCP `ver_mi_stack` y `proponer_relacion` (propone; solo aplica sola «mismo» con certeza alta). El núcleo hoy no habla con este perfil: se agrega un puerto hacia el servicio con IA.
 - Cargar contigo, una por una: niveles y proyectos de tus fichas, las herramientas de Brecha (Vitest, Playwright, pgvector, Tailwind, pytest, Zod) y las prácticas (arquitectura hexagonal, DDD) donde de verdad las aplicaste.
 - **Hecho cuando:** tus fichas tienen nivel y proyectos confirmados por ti y Claude puede proponer sin escribir experiencia.
+
+**Archivos modificados**:
+| Archivo | Cambio |
+|---|---|
+| `services/nucleo/src/stack/aplicacion/puertos.ts`, `casos-de-stack.ts`, `errores.ts` | Puerto `ServicioDeStack` hacia el servicio con IA y los casos `verMiStack` y `proponerRelacion` (la ficha debe existir; valida término, tipo, certeza y motivo) |
+| `services/nucleo/src/stack/infraestructura/stack-http.ts` | Adaptador HTTP a `/api/ia/stack…` con el token `servicio` del núcleo; pasa los errores con código y el resto es `IA_NO_DISPONIBLE` |
+| `services/nucleo/src/stack/infraestructura/mcp-stack.ts` | Herramientas `ver_mi_stack` y `proponer_relacion` e instrucciones del servidor («nunca inventes experiencia») |
+| `servidor-mcp.ts`, `mcp.controller.ts`, `app.module.ts` | Registro de las herramientas (65 en total) y composición |
+| `compartido/infraestructura/config.ts`, `acceso/almacen-de-tokens.ts`, `compartido/dominio/error-de-dominio.ts`, `filtro-de-errores.ts` | `iaUrl` (de `IA_URL` o `IA_PUERTO`, por defecto 4400), `fijo(tipo)` para leer el token de servicio y el código `IA_NO_DISPONIBLE` (503) |
+| `services/ia/src/ia/aplicacion/casos/stack.py` | El texto de un término que es alternativa dentro de un requisito sale como lo escribió el aviso («ECS» en «AWS (ECS)»), no como clave |
+| Pruebas | `casos-de-stack.spec.ts`, `stack-http.spec.ts`, `mcp-stack.spec.ts` (servicio con IA simulado que verifica el token), lista de herramientas en `mcp.spec.ts`, `test_stack.py` |
+
+**Prueba real** (Brecha de prueba: núcleo 4310 y IA 4410 sobre la base de pruebas, token MCP de la instancia de prueba): `tools/list` da 65 herramientas; `ver_mi_stack` trae 6 fichas, Angular sin nivel, 2 propuestas, 1 aplicada sola y los términos en rojo sin relación; `proponer_relacion` dejó «Agentes de código IA → Claude Code» por revisar (certeza 0,8), aplicó sola «AI Coding Tools» (mismo, 0,95), no pisó «NestJS» ya confirmada, rechazó la ficha inexistente «Jest» con la lista de fichas y el SDK rechazó tipo y certeza inválidos. En la consola, Mi stack mostró la propuesta en «Por revisar» y la aplicada en «Aplicadas solas».
+
+**Problemas encontrados:** en la lista de términos en rojo, las alternativas de un requisito salían como clave («ecs», «aws»).
+**Soluciones aplicadas:** se toma el trozo del requisito con esa clave, como lo escribió el aviso.
 
 ### F6: Medición, build e instalación
 **Estado**: ⬜ Pendiente

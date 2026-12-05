@@ -70,6 +70,13 @@ export class AlmacenDeTokens {
     return null;
   }
 
+  /** El token fijo vigente, para que el núcleo hable con el servicio con IA. */
+  fijo(tipo: 'mcp' | 'servicio'): string {
+    const t = this.fijos.get(tipo);
+    if (!t) throw new Error('Tokens sin iniciar');
+    return t;
+  }
+
   regenerar(tipo: 'mcp' | 'servicio'): string {
     const token = nuevoToken();
     this.escribir(`token-${tipo}`, token);

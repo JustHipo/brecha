@@ -5,6 +5,7 @@ solo un «mismo» con certeza alta se aplica solo (FS-D7), con aviso. La persona
 ordenado por cuántas marcas rojas arregla cada propuesta.
 """
 
+import re
 from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
@@ -56,8 +57,21 @@ def contar_terminos(avisos: Iterable[AvisoGuardado]) -> dict[str, tuple[str, int
                 if k and k not in vistas:
                     vistas.add(k)
                     n[k] += 1
-                    texto.setdefault(k, r.nombre if k == clave_de_termino(r.nombre) else k)
+                    texto.setdefault(k, _como_se_escribio(k, r.nombre))
     return {k: (texto[k], c) for k, c in n.items()}
+
+
+_PARTES = re.compile(r"[(),]|\s*/\s*|\s+o\s+|\s+or\s+|\s*\|\s*")
+
+
+def _como_se_escribio(clave: str, nombre: str) -> str:
+    """El trozo del requisito con esa clave, como lo escribió el aviso: en «AWS (ECS)», ecs es «ECS»."""
+    if clave == clave_de_termino(nombre):
+        return nombre
+    for parte in _PARTES.split(nombre):
+        if parte.strip() and clave_de_termino(parte) == clave:
+            return parte.strip()
+    return clave
 
 
 def rojos(avisos: Iterable[AvisoGuardado]) -> Counter[str]:
