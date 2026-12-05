@@ -33,6 +33,7 @@ function servicio(sobre: Partial<ServicioDeStack> = {}) {
           anos: 1,
           tipo: 'herramienta',
           nivel: 'personal',
+          dominio: 'avanzado',
           proyectos: ['Brecha'],
           descripcion: '',
           deducida: false,
@@ -114,6 +115,9 @@ describe('CasosDeStack (F5)', () => {
     expect(v.fichas.map((x) => x.nombre)).toEqual(['Claude Code', 'Angular']);
     expect(v.fichas[1]).toMatchObject({ descripcion: 'SPA', deducida: true });
     expect(v.sinNivel).toEqual(['Angular']);
+    // El dominio es informativo (FS-D24): se lee tal cual y se listan las fichas sin él.
+    expect(v.fichas.map((x) => x.dominio)).toEqual(['avanzado', null]);
+    expect(v.sinDominio).toEqual(['Angular']);
     expect(v.propuestasPorRevisar).toEqual({
       total: 1,
       items: [expect.objectContaining({ id: 5, avisos: 4 })],

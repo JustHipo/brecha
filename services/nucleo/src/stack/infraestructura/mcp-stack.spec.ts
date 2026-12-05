@@ -55,6 +55,7 @@ beforeAll(async () => {
               anos: 1,
               tipo: 'herramienta',
               nivel: 'personal',
+              dominio: 'intermedio',
               proyectos: ['Ficticia'],
               descripcion: '',
               deducida: false,
@@ -151,6 +152,8 @@ describe('Mi stack por MCP (ficha-skills F5)', () => {
     const v = json(await c.callTool({ name: 'ver_mi_stack', arguments: {} }));
     expect(tokenVisto).toBe(`Bearer ${t.token('servicio')}`);
     expect(v.sinNivel).toEqual(['Angular']);
+    expect(v.fichas[0]).toMatchObject({ nombre: 'Claude Code', dominio: 'intermedio' });
+    expect(v.sinDominio).toEqual(['Angular']);
     expect(v.terminosEnRojo).toEqual({ total: 1, sinRelacion: [] });
     await c.close();
   });

@@ -7,6 +7,7 @@ import type { CasosDeStack } from '../aplicacion/casos-de-stack';
 /** Protocolo de «Mi stack» para la IA (docs/diseno/ficha-skills.md, F5 y FS-D7). */
 export const INSTRUCCIONES_STACK =
   'Mi stack: las skills de la persona (fichas con años, nivel y proyectos) contra las que Brecha calcula el calce de cada aviso. ' +
+  'Cada ficha puede traer además su dominio (básico, intermedio o avanzado): es informativo, no pesa en el calce, y sirve para preparar postulaciones y entrevistas. ' +
   'Léelo con ver_mi_stack. Cuando un aviso pide algo con otro nombre que una ficha (por ejemplo «Coding agéntico» y la ficha Claude Code), ' +
   'propónlo con proponer_relacion: mismo (es lo mismo), cubre (la ficha incluye lo pedido) o parecido (se le parece; vale la mitad). ' +
   'Solo un «mismo» con certeza 0,9 o más se aplica solo, y la persona lo ve y lo puede revertir; lo demás queda por revisar en Mi stack. ' +
@@ -44,7 +45,7 @@ export function registrarHerramientasDeStack(s: McpServer, casos: CasosDeStack):
     {
       title: 'Ver mi stack',
       description:
-        'Las fichas de la persona (nombre, tipo, años, nivel de uso y proyectos), sus años totales, las fichas sin nivel, ' +
+        'Las fichas de la persona (nombre, tipo, años, nivel de uso, dominio y proyectos), sus años totales, las fichas sin nivel y sin dominio, ' +
         'las relaciones propuestas por revisar, lo que se aplicó solo en los últimos 30 días y los términos que más salen en rojo ' +
         'en los avisos sin relación todavía (candidatos para proponer_relacion).',
       inputSchema: {},

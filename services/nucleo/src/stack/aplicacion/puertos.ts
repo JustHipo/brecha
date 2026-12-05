@@ -12,6 +12,8 @@ export interface FichaDeStack {
   anos: number | null;
   tipo: string;
   nivel: string | null;
+  /** Informativo (FS-D24): lo escribe la persona y no pesa en el calce. */
+  dominio?: string | null;
   proyectos: string[];
   descripcion: string;
   deducida: boolean;

@@ -44,11 +44,13 @@ export class CasosDeStack {
         tipo: f.tipo,
         anos: f.anos,
         nivel: f.nivel,
+        dominio: f.dominio ?? null,
         proyectos: f.proyectos,
         ...(f.descripcion ? { descripcion: f.descripcion } : {}),
         ...(f.deducida ? { deducida: true } : {}),
       })),
       sinNivel: stack.fichas.filter((f) => !f.nivel).map((f) => f.nombre),
+      sinDominio: stack.fichas.filter((f) => !f.dominio).map((f) => f.nombre),
       propuestasPorRevisar: {
         total: propuestas.length,
         items: propuestas.slice(0, MAXIMO_PROPUESTAS).map(relacion),

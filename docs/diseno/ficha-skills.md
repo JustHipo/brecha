@@ -190,7 +190,7 @@ Tres tablas nuevas en el servicio con IA (Alembic `0007`), en vez de listas dent
 **Estado**: 🔄 En progreso (rama `ficha-dominio` desde `main`, con checkpoint de Juan por fase)
 - F7.1 servicio con IA: columna `dominio` (migración 0008), API de fichas (crear y editar, validado), `dominios` en `GET /api/ia/stack` y el dominio en el detalle del aviso. ✅
 - F7.2 consola: selector en la ficha de Mi stack (con columna «Dominio» en la tabla) y el dominio junto a la marca de nivel en el aviso. «Usar sugerido» y editar no lo borran. ✅
-- F7.3 MCP: `ver_mi_stack` con el dominio de cada ficha y la lista `sinDominio`.
+- F7.3 MCP: `ver_mi_stack` con el dominio de cada ficha y la lista `sinDominio`; las instrucciones explican que es informativo. ✅
 
 **Archivos modificados (F7.1)**:
 | Archivo | Cambio |
@@ -208,6 +208,13 @@ Tres tablas nuevas en el servicio con IA (Alembic `0007`), en vez de listas dent
 | `apps/consola/src/app/funciones/avisos/requisito.ts` | «dominio Avanzado» junto a la marca de nivel, si la ficha lo tiene |
 | `apps/consola/public/i18n/es.json`, `en.json` | Textos del dominio (`miStack.dominio*`, `avisos.dominio`) |
 | `apps/consola/src/app/funciones/stack/mi-stack.store.spec.ts`, `e2e/mi-stack.spec.ts` | Fixtures con dominio; e2e: elegirlo, que «Usar sugerido» no lo borre y verlo en el aviso |
+
+**Archivos modificados (F7.3)**:
+| Archivo | Cambio |
+|---|---|
+| `services/nucleo/src/stack/aplicacion/puertos.ts`, `casos-de-stack.ts` | `dominio` en `FichaDeStack`; `ver_mi_stack` lo devuelve por ficha y agrega `sinDominio` |
+| `services/nucleo/src/stack/infraestructura/mcp-stack.ts` | Instrucciones y descripción de `ver_mi_stack` con el dominio |
+| `services/nucleo/src/stack/aplicacion/casos-de-stack.spec.ts`, `infraestructura/mcp-stack.spec.ts` | Pruebas del dominio y de `sinDominio`, también por MCP |
 
 Cada fase cierra con checkpoint. Rama `ficha-skills` desde `main`, PR hacia `main`; merge solo con CI verde y tu sí (P-BRECHA-GIT).
 
