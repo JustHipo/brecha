@@ -1,10 +1,15 @@
 import { ErrorDeDominio, type CodigoError } from '../../compartido/dominio/error-de-dominio';
 import { IaNoDisponible } from '../aplicacion/errores';
 import type {
+  CambioDeFicha,
+  DatosDeFicha,
+  EdicionDeFicha,
   EstadoDeRelacion,
   FichaDeStack,
   PropuestaDeRelacion,
   RelacionDeStack,
+  ResultadoDeLote,
+  ResultadoDeRevertir,
   ServicioDeStack,
   TerminoEnRojo,
 } from '../aplicacion/puertos';
@@ -21,6 +26,8 @@ class ErrorDelServicioDeIa extends ErrorDeDominio {
 }
 
 const CODIGOS_QUE_PASAN: readonly CodigoError[] = ['VALIDACION', 'NO_ENCONTRADO', 'YA_EXISTE', 'CONFLICTO'];
+/** Códigos propios del servicio con IA que tienen su equivalente en el núcleo. */
+const EQUIVALENTES: Record<string, CodigoError> = { FICHA_REPETIDA: 'YA_EXISTE' };
 
 /**
  * Adaptador del puerto de «Mi stack» por HTTP hacia el servicio con IA (`/api/ia/stack…`). Se autentica con el
@@ -61,11 +68,33 @@ export class StackPorHttp implements ServicioDeStack {
     );
   }
 
-  private async pedir<T>(ruta: string, cuerpo?: unknown): Promise<T> {
+  loteDeFichas(l: { crear: DatosDeFicha[]; editar: EdicionDeFicha[]; motivo: string }) {
+    return this.pedir<ResultadoDeLote>('/api/ia/stack/fichas/lote', { ...l, origen: 'ia' });
+  }
+
+  quitarFicha(id: number, motivo: string) {
+    const q = new URLSearchParams({ origen: 'ia', motivo });
+    return this.pedir<{ borrada: number; recalculados: number }>(
+      `/api/ia/stack/fichas/${id}?${q}`,
+      undefined,
+      'DELETE',
+    );
+  }
+
+  async cambios(origen: 'persona' | 'ia' | undefined, limite: number) {
+    const q = new URLSearchParams({ limite: String(limite), ...(origen ? { origen } : {}) });
+    return (await this.pedir<{ items: CambioDeFicha[] }>(`/api/ia/stack/cambios?${q}`)).items;
+  }
+
+  revertir(p: { ids: number[] } | { lote: string }) {
+    return this.pedir<ResultadoDeRevertir>('/api/ia/stack/cambios/revertir', p);
+  }
+
+  private async pedir<T>(ruta: string, cuerpo?: unknown, metodo?: 'DELETE'): Promise<T> {
     let r: Response;
     try {
       r = await this.pedirHttp(new URL(ruta, this.base), {
-        method: cuerpo === undefined ? 'GET' : 'POST',
+        method: metodo ?? (cuerpo === undefined ? 'GET' : 'POST'),
         headers: {
           Authorization: `Bearer ${this.token()}`,
           ...(cuerpo === undefined ? {} : { 'Content-Type': 'application/json' }),
@@ -82,7 +111,7 @@ export class StackPorHttp implements ServicioDeStack {
       mensaje?: string;
       campo?: string;
     } | null;
-    const codigo = e?.codigo as CodigoError | undefined;
+    const codigo = (e?.codigo && EQUIVALENTES[e.codigo]) || (e?.codigo as CodigoError | undefined);
     if (codigo && CODIGOS_QUE_PASAN.includes(codigo))
       throw new ErrorDelServicioDeIa(
         codigo,

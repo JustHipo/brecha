@@ -219,7 +219,7 @@ Tres tablas nuevas en el servicio con IA (Alembic `0007`), en vez de listas dent
 ### F8: Mi stack editable por MCP (FS-D25)
 **Estado**: 🔄 En progreso (misma rama `ficha-dominio` y mismo PR que F7, a pedido de Juan; de corrido, con pruebas entre fases)
 - F8.1 servicio con IA: historial `ia.cambio_ficha` (migración 0009), lote de fichas (todo o nada, un recálculo), lista de cambios y revertir por id o por lote. ✅
-- F8.2 núcleo y MCP: `crear_ficha`, `editar_fichas` (una o varias, parcial, también el dominio) y `quitar_ficha`, siempre con origen ia y motivo.
+- F8.2 núcleo y MCP: `crear_fichas`, `editar_fichas` (una o varias, parcial, también el dominio), `quitar_ficha`, `ver_cambios_de_stack` y `revertir_cambios_de_stack`, siempre con origen ia y motivo. Las instrucciones del servidor piden el sí de la persona y mostrarle la lista antes de tocar varias fichas. ✅
 - F8.3 consola: «Cambios hechos por la IA» en Mi stack, con Revertir por cambio o por lote.
 
 **Archivos modificados (F8.1)**:
@@ -229,6 +229,16 @@ Tres tablas nuevas en el servicio con IA (Alembic `0007`), en vez de listas dent
 | `services/ia/src/ia/infraestructura/postgres/stack.py` | Crear, editar y quitar anotan el cambio en la misma transacción; `aplicar_lote`; `cambios`; `revertir` con conflictos |
 | `services/ia/src/ia/entradas/api.py` | `origen` y `motivo` en fichas; `POST /fichas/lote`, `GET /cambios`, `POST /cambios/revertir` |
 | `services/ia/tests/test_api_stack.py` | Motivo obligatorio para la IA, historial, lote atómico y parcial, conflicto al revertir, quitar y revertir con relaciones |
+
+**Archivos modificados (F8.2)**:
+| Archivo | Cambio |
+|---|---|
+| `services/nucleo/src/stack/aplicacion/puertos.ts`, `casos-de-stack.ts` | Lote, quitar, cambios y revertir en el puerto; casos con motivo obligatorio, límites, búsqueda por nombre y la lista de fichas si una no existe |
+| `services/nucleo/src/stack/infraestructura/stack-http.ts` | Rutas nuevas (también DELETE) y `FICHA_REPETIDA` del servicio con IA pasa como `YA_EXISTE` |
+| `services/nucleo/src/stack/infraestructura/mcp-stack.ts` | Las 5 herramientas y las instrucciones: solo lo pedido o aprobado, lista antes de tocar varias |
+| `services/nucleo/src/stack/**/*.spec.ts`, `postulaciones/infraestructura/mcp/mcp.spec.ts` | Casos, MCP contra un servicio simulado y la lista de herramientas (70) |
+
+**Prueba real** (Brecha de prueba: núcleo 4310 e IA 4410 sobre la base de pruebas, 4 avisos y 6 fichas ficticias): 70 herramientas. Por MCP, sin motivo se rechaza; un lote de dominios editó 3 fichas y dejó Python en «sin cambios», sin mover ningún calce; crear con un nombre repetido dio `YA_EXISTE` sin crear nada; «Go» se creó; una ficha inexistente devolvió la lista; quitar Fastify se llevó su relación. La persona cambió Angular desde la consola y, al revertir el lote, NestJS y PostgreSQL volvieron y Angular quedó en conflicto, sin pisarse; revertir la baja devolvió Fastify con su relación «express». 16 de 16 comprobaciones.
 
 Cada fase cierra con checkpoint. Rama `ficha-skills` desde `main`, PR hacia `main`; merge solo con CI verde y tu sí (P-BRECHA-GIT).
 

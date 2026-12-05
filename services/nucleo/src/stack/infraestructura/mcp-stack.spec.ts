@@ -32,6 +32,8 @@ let ia: Server;
 let t: AppDePrueba;
 let url: URL;
 let tokenVisto: string | undefined;
+const escrito: { metodo: string; ruta: string; cuerpo: unknown }[] = [];
+const NOMBRES = ['Claude Code', 'Angular'];
 
 beforeAll(async () => {
   ia = createServer((req, res) => {
@@ -114,6 +116,59 @@ beforeAll(async () => {
         relaciones.push(nueva);
         return r(201, { relacion: nueva, recalculados: sola ? 3 : 0 });
       }
+      // Mi stack editable (F8): lo que llega se anota para revisar origen, motivo y forma.
+      if (ruta.pathname === '/api/ia/stack/fichas/lote') {
+        const b = JSON.parse(cuerpo);
+        escrito.push({ metodo: 'POST', ruta: ruta.pathname, cuerpo: b });
+        const existe = (n: string) => NOMBRES.some((x) => x.toLowerCase() === n.toLowerCase());
+        const falta = b.editar.find((x: { ficha: string }) => !existe(x.ficha));
+        if (falta)
+          return r(404, {
+            codigo: 'NO_ENCONTRADO',
+            mensaje: `No hay una ficha llamada ${falta.ficha}`,
+            campo: 'ficha',
+          });
+        const repetida = b.crear.find((x: { nombre: string }) => existe(x.nombre));
+        if (repetida)
+          return r(409, { codigo: 'FICHA_REPETIDA', mensaje: `Ya hay una ficha llamada ${repetida.nombre}` });
+        return r(200, {
+          lote: 'lote-1',
+          creadas: b.crear.map((x: object, i: number) => ({ id: 10 + i, ...x })),
+          editadas: [],
+          sinCambios: [],
+          recalculados: 2,
+        });
+      }
+      if (ruta.pathname === '/api/ia/stack/fichas/2' && req.method === 'DELETE') {
+        escrito.push({ metodo: 'DELETE', ruta: `${ruta.pathname}${ruta.search}`, cuerpo: null });
+        return r(200, { borrada: 2, recalculados: 1 });
+      }
+      if (ruta.pathname === '/api/ia/stack/cambios')
+        return r(200, {
+          items: [
+            {
+              id: 7,
+              accion: 'editar',
+              origen: ruta.searchParams.get('origen') ?? 'persona',
+              ficha: 'Angular',
+              motivo: 'Carga de dominios',
+              lote: 'lote-1',
+              campos: ['dominio'],
+              antes: { dominio: null },
+              despues: { dominio: 'intermedio' },
+              creadoEn: '2026-12-05T12:00:00Z',
+              revertidoEn: null,
+            },
+          ],
+        });
+      if (ruta.pathname === '/api/ia/stack/cambios/revertir') {
+        escrito.push({ metodo: 'POST', ruta: ruta.pathname, cuerpo: JSON.parse(cuerpo) });
+        return r(200, {
+          revertidos: [7],
+          conflictos: [{ id: 6, ficha: 'Angular', mensaje: 'La ficha cambió después' }],
+          recalculados: 1,
+        });
+      }
       return r(404, { codigo: 'NO_ENCONTRADO', mensaje: ruta.pathname });
     });
   });
@@ -192,6 +247,105 @@ describe('Mi stack por MCP (ficha-skills F5)', () => {
     expect(e.isError).toBe(true);
     expect(JSON.parse(e.content[0]!.text)).toMatchObject({ codigo: 'NO_ENCONTRADO', campo: 'ficha' });
     expect(relaciones.filter((x) => x.ficha === 'React')).toHaveLength(0);
+    await c.close();
+  });
+});
+
+describe('Mi stack editable por MCP (ficha-skills F8, FS-D25)', () => {
+  it('las instrucciones piden el sí de la persona antes de escribir', async () => {
+    const c = await cliente();
+    expect(c.getInstructions()).toContain('solo con lo que la persona te pidió o aprobó');
+    await c.close();
+  });
+
+  it('crear_fichas y editar_fichas mandan un lote con origen ia y el motivo', async () => {
+    const c = await cliente();
+    const a = await c.callTool({
+      name: 'crear_fichas',
+      arguments: { fichas: [{ nombre: 'Go', anos: 0.5, dominio: 'basico' }], motivo: 'Juan lo pidió' },
+    });
+    expect(texto(a)).toContain('Fichas creadas: 1');
+    const e = await c.callTool({
+      name: 'editar_fichas',
+      arguments: {
+        ediciones: [
+          { ficha: 'angular', dominio: 'intermedio' },
+          { ficha: 'Claude Code', nivel: null },
+        ],
+        motivo: 'Carga de dominios',
+      },
+    });
+    expect(e.isError).toBeFalsy();
+    expect(escrito.slice(-2)).toEqual([
+      {
+        metodo: 'POST',
+        ruta: '/api/ia/stack/fichas/lote',
+        cuerpo: {
+          crear: [{ nombre: 'Go', anos: 0.5, dominio: 'basico' }],
+          editar: [],
+          motivo: 'Juan lo pidió',
+          origen: 'ia',
+        },
+      },
+      {
+        metodo: 'POST',
+        ruta: '/api/ia/stack/fichas/lote',
+        cuerpo: {
+          crear: [],
+          editar: [
+            { ficha: 'angular', dominio: 'intermedio' },
+            { ficha: 'Claude Code', nivel: null },
+          ],
+          motivo: 'Carga de dominios',
+          origen: 'ia',
+        },
+      },
+    ]);
+    await c.close();
+  });
+
+  it('una ficha repetida llega como YA_EXISTE y una que no existe trae la lista de fichas', async () => {
+    const c = await cliente();
+    const a = (await c.callTool({
+      name: 'crear_fichas',
+      arguments: { fichas: [{ nombre: 'angular', anos: 1 }], motivo: 'x' },
+    })) as Texto;
+    expect(a.isError).toBe(true);
+    expect(JSON.parse(a.content[0]!.text).codigo).toBe('YA_EXISTE');
+    const b = (await c.callTool({
+      name: 'editar_fichas',
+      arguments: { ediciones: [{ ficha: 'Rust', nivel: 'curso' }], motivo: 'x' },
+    })) as Texto;
+    expect(JSON.parse(b.content[0]!.text)).toMatchObject({
+      codigo: 'NO_ENCONTRADO',
+      mensaje: expect.stringContaining('Fichas: Claude Code, Angular'),
+    });
+    // Sin motivo no pasa ni del esquema.
+    const m = (await c.callTool({
+      name: 'editar_fichas',
+      arguments: { ediciones: [{ ficha: 'Angular', nivel: 'curso' }] },
+    })) as Texto;
+    expect(m.isError).toBe(true);
+    await c.close();
+  });
+
+  it('quitar_ficha borra por id con origen ia y motivo; ver y revertir cambios', async () => {
+    const c = await cliente();
+    const q = await c.callTool({
+      name: 'quitar_ficha',
+      arguments: { ficha: 'angular', motivo: 'Duplicada' },
+    });
+    expect(texto(q)).toContain('Se quitó Angular');
+    expect(escrito.at(-1)).toEqual({
+      metodo: 'DELETE',
+      ruta: '/api/ia/stack/fichas/2?origen=ia&motivo=Duplicada',
+      cuerpo: null,
+    });
+    const v = json(await c.callTool({ name: 'ver_cambios_de_stack', arguments: {} }));
+    expect(v.items[0]).toMatchObject({ origen: 'ia', ficha: 'Angular', campos: ['dominio'] });
+    const r = await c.callTool({ name: 'revertir_cambios_de_stack', arguments: { lote: 'lote-1' } });
+    expect(texto(r)).toContain('Revertidos: 1; 1 en conflicto');
+    expect(escrito.at(-1)).toMatchObject({ cuerpo: { lote: 'lote-1' } });
     await c.close();
   });
 });
