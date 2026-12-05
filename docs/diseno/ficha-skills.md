@@ -186,6 +186,20 @@ Tres tablas nuevas en el servicio con IA (Alembic `0007`), en vez de listas dent
 
 **Medición** (5-dic, la misma exportación de tu base que en F1, sin escribir en ella; todavía sin tus fichas ni relaciones): 102 avisos; marcas rojas de 586 a 525 (−61, 10 %), 8 en ámbar (menos años) y calce medio de 53,0 a 57,0. Siguen rojas React 38, GCP 20 y RAG 14, como debe ser. La semilla de Wikidata no cambió ninguno de tus avisos: sus alias son variantes de nombres que tus avisos ya escriben igual. Lo que queda de rojo falso (Express 4, Cursor 4, Arquitectura hexagonal 4, Integraciones 4, Coding agéntico…) baja cuando cargues tus fichas y confirmes relaciones en Mi stack, o con la pasada en lote, que pide estimar el costo y tu sí antes (FS-D19).
 
+### F7: Dominio de cada ficha (FS-D24)
+**Estado**: 🔄 En progreso (rama `ficha-dominio` desde `main`, con checkpoint de Juan por fase)
+- F7.1 servicio con IA: columna `dominio` (migración 0008), API de fichas (crear y editar, validado), `dominios` en `GET /api/ia/stack` y el dominio en el detalle del aviso. ✅
+- F7.2 consola: selector en la ficha de Mi stack y el dominio junto a la marca de nivel en el aviso.
+- F7.3 MCP: `ver_mi_stack` con el dominio de cada ficha y la lista `sinDominio`.
+
+**Archivos modificados (F7.1)**:
+| Archivo | Cambio |
+|---|---|
+| `services/ia/src/ia/dominio/calce.py` | `DOMINIOS`; `dominio` en `Ficha`, `Coincidencia` y `DetalleDeRequisito` (no entra en `valor()`) |
+| `services/ia/alembic/versions/20261205_0008_dominio_de_ficha.py`, `infraestructura/postgres/tablas.py`, `stack.py`, `avisos.py` | Columna nueva y su lectura y escritura, también en el detalle guardado |
+| `services/ia/src/ia/entradas/api.py` | `dominio` en `FichaEntrada` y en la vista; `dominios` en `GET /api/ia/stack` |
+| `services/ia/tests/test_api_stack.py` | Prueba: se guarda, sale en el detalle, no cambia el calce y «experto» da 400 |
+
 Cada fase cierra con checkpoint. Rama `ficha-skills` desde `main`, PR hacia `main`; merge solo con CI verde y tu sí (P-BRECHA-GIT).
 
 ## 8. Decisiones
@@ -228,5 +242,6 @@ Para confirmar uno por uno, no se cargan solos: Function calling, Tool use → T
 | FS-D21 | La clasificación de términos es una llamada aparte y en lote (60 por llamada), no parte del análisis del aviso: así se estima y se avisa el costo antes (FS-D19) y un aviso no paga por términos ya vistos. Reemplaza la primera mitad de FS-D12 | Claude (5-dic, en F3) |
 | FS-D22 | `ALIAS` y `CUBRE` siguen en el código como reglas base (origen «regla») y no se copian a la base: así una versión nueva los mejora sin migrar datos. Ajusta FS-D4 | Claude (5-dic, en F2) |
 | FS-D23 | La semilla de Wikidata se cura a mano (`EXCLUIDOS`) y vive como módulo de Python | Claude (5-dic, en F3) |
+| FS-D24 | Cada ficha tiene además un **dominio** opcional (básico, intermedio o avanzado) que escribe la persona a mano. Es informativo: no pesa en el calce y los pesos de FS-D15 siguen iguales. Complementa FS-D17: los tres niveles de uso se mantienen. La IA lo lee para preparar postulaciones, pero no lo escribe (FS-D7) | Juan (5-dic, vía la sesión «Brecha · revisión de Mi stack») |
 
 Juan dio «Continuar» al checkpoint del plan v2 el 5-dic: se arranca F1.

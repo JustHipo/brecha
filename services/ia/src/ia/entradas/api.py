@@ -25,6 +25,7 @@ from ia.dominio.arriendo import PropuestaDePropiedad
 from ia.dominio.aviso import Aviso, AvisoInvalido
 from ia.dominio.calce import (
     CERTEZA_PARA_APLICAR_SOLA,
+    DOMINIOS,
     NIVELES,
     PESO_NIVEL,
     PESO_PARECIDO,
@@ -80,6 +81,8 @@ class FichaEntrada(BaseModel):
     anos: float = Field(ge=0, le=60)
     tipo: Literal["herramienta", "practica"] = "herramienta"
     nivel: Literal["produccion", "personal", "curso"] | None = None
+    # Informativo (FS-D24): lo escribe la persona; no cambia el calce.
+    dominio: Literal["basico", "intermedio", "avanzado"] | None = None
     proyectos: list[Annotated[str, Field(min_length=1, max_length=60, pattern=r"\S")]] = Field(
         default_factory=list, max_length=20
     )
@@ -195,6 +198,7 @@ def vista_ficha(f: Ficha) -> dict[str, Any]:
         "anos": f.anos,
         "tipo": f.tipo,
         "nivel": f.nivel,
+        "dominio": f.dominio,
         "proyectos": list(f.proyectos),
         "descripcion": f.descripcion,
         "deducida": f.deducida,
@@ -516,6 +520,7 @@ def crear_app(
             proyectos,
             cuerpo.descripcion.strip(),
             deducida=False,  # la escribe o la confirma la persona
+            dominio=cuerpo.dominio,
         )
 
     @app.get("/api/ia/stack")
@@ -527,6 +532,7 @@ def crear_app(
             "fichas": [vista_ficha(f) for f in fichas],
             "proyectos": sorted({p for f in fichas for p in f.proyectos}, key=str.lower),
             "niveles": list(NIVELES),
+            "dominios": list(DOMINIOS),
             "pesos": {
                 "nivel": {k or "sinNivel": v for k, v in PESO_NIVEL.items()},
                 "parecido": PESO_PARECIDO,

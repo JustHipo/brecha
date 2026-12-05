@@ -19,7 +19,15 @@ class FichaRepetida(Exception):
 
 def _ficha(f: Row[Any]) -> Ficha:
     return Ficha(
-        f.nombre, f.anos, f.tipo, f.nivel, tuple(f.proyectos or ()), f.descripcion or "", f.deducida, f.id
+        f.nombre,
+        f.anos,
+        f.tipo,
+        f.nivel,
+        tuple(f.proyectos or ()),
+        f.descripcion or "",
+        f.deducida,
+        f.id,
+        f.dominio,
     )
 
 
@@ -33,6 +41,7 @@ def _valores(x: Ficha) -> dict[str, Any]:
         "anos": x.anos,
         "tipo": x.tipo,
         "nivel": x.nivel,
+        "dominio": x.dominio,
         "proyectos": list(x.proyectos),
         "descripcion": x.descripcion,
         "deducida": x.deducida,

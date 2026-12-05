@@ -128,6 +128,7 @@ ficha = Table(
     Column("nombre", String(80), nullable=False, unique=True),
     Column("tipo", String(20), nullable=False, server_default="herramienta"),
     Column("nivel", String(20)),
+    Column("dominio", String(20)),
     Column("anos", Float, nullable=False),
     Column("proyectos", JSONB, nullable=False, server_default="[]"),
     Column("descripcion", Text, nullable=False, server_default=""),

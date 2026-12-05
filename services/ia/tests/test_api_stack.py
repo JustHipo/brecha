@@ -100,6 +100,28 @@ def test_fichas_validan_y_recalculan(cliente) -> None:  # type: ignore[no-untype
     )
 
 
+def test_dominio_es_informativo_y_lo_escribe_la_persona(cliente) -> None:  # type: ignore[no-untyped-def]
+    id_aviso = aviso(cliente, 1, "Buscamos NestJS y Python.")
+    base = {"nombre": "NestJS", "anos": 2, "nivel": "produccion"}
+    f = cliente.post("/api/ia/stack/fichas", json=base, headers=H).json()["ficha"]
+    assert f["dominio"] is None
+    calce_sin = cliente.get(f"/api/ia/avisos/{id_aviso}", headers=H).json()["calce"]
+
+    r = cliente.put(f"/api/ia/stack/fichas/{f['id']}", json={**base, "dominio": "avanzado"}, headers=H)
+    assert r.status_code == 200 and r.json()["ficha"]["dominio"] == "avanzado"
+    d = cliente.get(f"/api/ia/avisos/{id_aviso}", headers=H).json()
+    assert d["calce"] == calce_sin  # no pesa en el calce (FS-D24)
+    nest = next(x for x in d["detalle"] if x["requisito"] == "NestJS")
+    assert (nest["nivel"], nest["dominio"]) == ("produccion", "avanzado")
+    s = cliente.get("/api/ia/stack", headers=H).json()
+    assert s["dominios"] == ["basico", "intermedio", "avanzado"] and s["fichas"][0]["dominio"] == "avanzado"
+
+    malo = cliente.put(f"/api/ia/stack/fichas/{f['id']}", json={**base, "dominio": "experto"}, headers=H)
+    assert malo.status_code == 400 and malo.json()["campo"] == "dominio"
+    r = cliente.put(f"/api/ia/stack/fichas/{f['id']}", json={**base, "dominio": None}, headers=H)
+    assert r.json()["ficha"]["dominio"] is None
+
+
 def test_relaciones_de_la_persona_y_de_la_ia(cliente) -> None:  # type: ignore[no-untyped-def]
     cliente.post("/api/ia/stack/fichas", json={"nombre": "NestJS", "anos": 2}, headers=H)
     id_aviso = aviso(cliente, 2, "Buscamos NestJS y Docker.")
