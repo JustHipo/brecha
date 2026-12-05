@@ -2,7 +2,7 @@
 
 Escrito el 5-dic-2026 sobre `main` (`a90a6ec`, versión 0.2.4). Pedido de Juan, traído por la sesión «Empleo · Operación diaria»: una ficha por cada herramienta con nivel de confianza (cuánto la usó), proyectos y nombres relacionados, para que el calce deje de marcar rojo lo que Juan sí sabe pero el aviso nombra distinto.
 
-**Estado:** plan v2 para conversar, sin código. La v1 (fichas con listas de palabras adentro) la respondió Juan en el artifact «Plan ficha por skill» (https://claude.ai/artifact/5gWBtXxWXicn4fY7tVbCkD) el 5-dic; sus respuestas quedan guardadas ahí con los ids P1 a P7. La v2 nace de esas respuestas y de la conversación por chat del mismo día: Juan pidió relaciones con su propia seguridad (tablas cruzadas), dobles bien resueltos, una descripción de uso y una forma de escalar sin ajustes a mano. Juan aprobó ajustar el plan con fichas y relaciones el 5-dic. Decisiones FS-D1 en adelante.
+**Estado:** plan v2 aprobado; en implementación de corrido (F1 a F4 hechas el 5-dic-2026, ver §7). La v1 (fichas con listas de palabras adentro) la respondió Juan en el artifact «Plan ficha por skill» (https://claude.ai/artifact/5gWBtXxWXicn4fY7tVbCkD) el 5-dic; sus respuestas quedan guardadas ahí con los ids P1 a P7. La v2 nace de esas respuestas y de la conversación por chat del mismo día: Juan pidió relaciones con su propia seguridad (tablas cruzadas), dobles bien resueltos, una descripción de uso y una forma de escalar sin ajustes a mano. Juan aprobó ajustar el plan con fichas y relaciones el 5-dic. Decisiones FS-D1 en adelante.
 
 ## 1. Qué cambia para ti
 
@@ -91,19 +91,59 @@ Tres tablas nuevas en el servicio con IA (Alembic `0007`), en vez de listas dent
 **Soluciones aplicadas:** «PL/SQL», «PL/pgSQL» y «AS/400» van en `UNIDOS`, con prueba; las pruebas con base de datos las corre el CI.
 
 ### F2: Fichas, términos y relaciones
-**Estado**: ⬜ Pendiente
+**Estado**: ✅ Implementado el 5-dic-2026 en la rama `ficha-skills` (de corrido, por pedido de Juan: sin checkpoint entre fases)
 - Tablas y Alembic `0007`, migración de tus años y de `ALIAS` y `CUBRE`, API de fichas y relaciones con validación, calce con tipos y nivel, brechas con tipo, respaldo y marca «deducida».
 - **Hecho cuando:** tu perfil migrado da el mismo calce que hoy antes de cargar nada, y una relación confirmada cambia el calce de todos los avisos que la piden.
 
+**Archivos modificados**:
+| Archivo | Cambio |
+|---|---|
+| `services/ia/alembic/versions/20261205_0007_ficha_por_skill.py` | Tablas `ficha`, `termino` y `relacion` (única por término y ficha), `aviso.detalle`; copia `perfil.herramientas` a fichas; con `downgrade` |
+| `services/ia/src/ia/dominio/calce.py` | `Ficha`, `Relacion`, `Coincidencia`, `DetalleDeRequisito`; `Perfil.mejor()` elige entre ficha propia, relaciones confirmadas, `CUBRE` y semilla; pesos de nivel y parecido (FS-D15, FS-D16) |
+| `services/ia/src/ia/infraestructura/postgres/stack.py` | Repositorio de fichas, relaciones y términos |
+| `services/ia/src/ia/infraestructura/postgres/avisos.py`, `tablas.py` | El perfil se arma desde las fichas; el calce guarda el detalle por requisito y la cita (S2) |
+| `services/ia/src/ia/entradas/api.py`, `servicios.py` | `/api/ia/stack`: fichas, años totales, relaciones (propuesta de la IA, se aplica sola solo «mismo» ≥ 0,9), decidir en lote, aplicadas solas, términos en rojo, clasificar con estimado |
+| `services/ia/tests/test_stack.py`, `test_api_stack.py` | Dominio, caso de uso y API |
+
+**Problemas encontrados:** la validación del servicio responde 400 (no 422); un proyecto «   » pasaba `min_length`.
+**Soluciones aplicadas:** pruebas con 400 como el resto de la API; patrón `\S` en cada proyecto.
+
 ### F3: Diccionario que aprende
-**Estado**: ⬜ Pendiente
-- Propuestas de la IA dentro del análisis del aviso, pasada en lote para los términos viejos, aplicación automática con certeza alta y aviso, cola ordenada por impacto.
-- **Hecho cuando:** sobre tus 289 avisos, cada término nuevo tiene propuesta o queda como falta real, y ninguna ficha ni nivel cambia sin tu sí.
+**Estado**: ✅ Implementado el 5-dic-2026
+- Propuestas de la IA para los términos nuevos, pasada en lote para los términos viejos con estimado previo, aplicación automática con certeza alta y aviso, cola ordenada por impacto, semilla de Wikidata.
+- **Hecho cuando:** sobre tus 289 avisos, cada término nuevo tiene propuesta o queda como falta real, y ninguna ficha ni nivel cambia sin tu sí. *(Sobre tus datos reales se mide en F6, después de tu sí al costo.)*
+
+**Archivos modificados**:
+| Archivo | Cambio |
+|---|---|
+| `services/ia/src/ia/aplicacion/casos/stack.py` | `ClasificarTerminos`: lotes de 60, automático solo si hay 40 o menos pendientes, si no estima tokens y US$ primero |
+| `services/ia/src/ia/infraestructura/openai_modelo.py` | `PROMPT_TERMINOS` y `clasificar_terminos` (mismo, cubre, parecido o ninguna, con certeza); el análisis del aviso pide la cita |
+| `services/ia/scripts/semilla_wikidata.py` | Genera la semilla desde Wikidata (CC0) con reintentos y `EXCLUIDOS` revisados a mano |
+| `services/ia/src/ia/dominio/semilla_wikidata.py` | 121 alias curados (de 161): MS SQL → Microsoft SQL Server, RoR → Ruby on Rails, sklearn → scikit-learn… |
+| `services/ia/tests/test_calce.py` | La semilla calza como «mismo» de origen Wikidata, no trae los alias malos y React y Vue siguen separados |
+
+**Problemas encontrados:** Wikidata respondió 429 (límite por minuto); 40 de sus alias eran verdes falsos (Bashkir → Bash, Azul → Azure, Twitter Snowflake → Snowflake, Microsoft Java → C#, Sora → OpenAI, framework Java → Mocha…); un JSON de datos habría quedado fuera del ejecutable de PyInstaller.
+**Soluciones aplicadas:** reintentos con espera y 1,2 s entre pedidos; lista `EXCLUIDOS` en el script (así sobreviven a una regeneración); la semilla es un módulo de Python, que PyInstaller ya incluye con `collect_submodules("ia")`.
 
 ### F4: Consola
-**Estado**: ⬜ Pendiente
+**Estado**: ✅ Implementado el 5-dic-2026
 - Página **Mi stack** (fichas con nivel sugerido, proyectos, descripción, cola de revisión), aviso con colores, marca de nivel, respaldo, «Lo tengo con otro nombre» y «+ agregar evidencia».
 - **Hecho cuando:** revisas la cola y desde un aviso conviertes una brecha falsa en relación con dos clics. Probado con Playwright y axe.
+
+**Archivos modificados**:
+| Archivo | Cambio |
+|---|---|
+| `apps/consola/src/app/funciones/stack/` | `mi-stack.ts` (fichas, por revisar con lote y cambio de tipo, aplicadas solas con Revertir, lo que más sale en rojo con «Revisar con IA…» que estima antes de gastar, confirmadas), `mi-stack.store.ts`, `relacionar.ts`, `piezas.ts` (marca de nivel), `reglas.ts` (nivel sugerido S5) |
+| `apps/consola/src/app/funciones/avisos/aviso.ts`, `requisito.ts` | Requisitos en Cumples / A medias / Por cubrir con ficha, tipo y origen, nivel, años, proyectos, «deducida», cita, «Lo tengo con otro nombre», «Agregar a mi stack» y «+ agregar evidencia» |
+| `apps/consola/src/app/compartido/piezas.ts` | La lista de herramientas (tarjetas y ficha de postulación) entiende «parecido» y el detalle nuevo |
+| `apps/consola/src/app/funciones/conexiones/conexiones.ts` | La sección de perfil queda como enlace a Mi stack |
+| `apps/consola/src/app/app.routes.ts`, `marco/marco.ts`, `nucleo/api/ia.service.ts`, `public/i18n/*.json` | Ruta `/mi-stack`, entrada en la barra de Empleo, cliente de la API y textos en español e inglés |
+| `apps/consola/e2e/mi-stack.spec.ts` | Mi stack y el aviso con axe, servicio con IA simulado |
+
+**Prueba real** (Brecha de prueba: núcleo 4310, IA 4410 y consola 4210 sobre la base de pruebas, llavero vacío para no tocar tu llave): 4 avisos ficticios y 6 fichas por la API; en la consola se aplicó un nivel sugerido, se confirmó una propuesta, y desde el aviso «Function calling» pasó de Por cubrir a Cumples con Claude Code (4 avisos recalculados).
+
+**Problemas encontrados:** la lista de términos en rojo mostraba el término normalizado («coding agentico») y marcaba «con relación» cuando solo había una propuesta; una prueba e2e del tablero fallaba en local; una prueba del núcleo (arriendos) fallaba en el CI del PR.
+**Soluciones aplicadas:** el texto sale de los avisos y la API dice `propuestaPendiente` y `descartada` por separado; el `dist` del núcleo en el worktree era del 24-nov (recompilado, 31 e2e en verde); la prueba de arriendos agendaba una visita fija el 1-dic-2026, ya pasada: ahora la agenda una semana adelante.
 
 ### F5: MCP y carga contigo
 **Estado**: ⬜ Pendiente
@@ -155,5 +195,8 @@ Para confirmar uno por uno, no se cargan solos: Function calling, Tool use → T
 | FS-D18 | Entra S2 (ver la frase del aviso de donde salió el requisito, en F2 y F4); S3 no entra | Juan (v2-P4) |
 | FS-D19 | Pasada en lote con su llave para los términos de avisos ya analizados, midiendo el costo y avisando antes de correrla | Juan (v2-P5) |
 | FS-D20 | Se siembran alias desde Wikidata en F3 (yo recomendaba que no; queda sí) | Juan (v2-P6) |
+| FS-D21 | La clasificación de términos es una llamada aparte y en lote (60 por llamada), no parte del análisis del aviso: así se estima y se avisa el costo antes (FS-D19) y un aviso no paga por términos ya vistos. Reemplaza la primera mitad de FS-D12 | Claude (5-dic, en F3) |
+| FS-D22 | `ALIAS` y `CUBRE` siguen en el código como reglas base (origen «regla») y no se copian a la base: así una versión nueva los mejora sin migrar datos. Ajusta FS-D4 | Claude (5-dic, en F2) |
+| FS-D23 | La semilla de Wikidata se cura a mano (`EXCLUIDOS`) y vive como módulo de Python | Claude (5-dic, en F3) |
 
 Juan dio «Continuar» al checkpoint del plan v2 el 5-dic: se arranca F1.

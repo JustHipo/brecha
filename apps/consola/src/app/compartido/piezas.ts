@@ -117,8 +117,11 @@ export class Etiquetas {
 export interface HerramientaPedida {
   nombre: string;
   obligatorio: boolean;
-  /** `si`: la tienes; `falta`: no está en tu perfil; `menos`: la tienes con menos años; `sin_dato`: sin perfil o sin análisis. */
-  estado: 'si' | 'falta' | 'menos' | 'sin_dato';
+  /**
+   * `si`: la tienes; `falta`: no está en tu stack; `menos`: la tienes con menos años; `parecido`: tienes algo
+   * parecido (cuenta la mitad, FS-D16; `detalle` dice qué); `sin_dato`: sin perfil o sin análisis.
+   */
+  estado: 'si' | 'falta' | 'menos' | 'parecido' | 'sin_dato';
   detalle?: string;
 }
 
@@ -151,6 +154,12 @@ export interface HerramientaPedida {
             <span aria-hidden="true">✕</span>{{ h.nombre }}
             <span class="font-normal">· {{ h.detalle }}</span>
           }
+          @case ('parecido') {
+            <span aria-hidden="true">≈</span>{{ h.nombre }}
+            <span class="font-normal"
+              >· {{ 'stack.parecida' | transloco: { ficha: h.detalle } }}</span
+            >
+          }
           @case ('si') {
             <span aria-hidden="true">✓</span>{{ h.nombre }}
             <span class="solo-lector">({{ 'stack.tienes' | transloco }})</span>
@@ -178,9 +187,10 @@ export class ListaStack {
     Math.max(0, this.herramientas().length - this.maximo()),
   );
   protected clase(h: HerramientaPedida): string {
-    return h.estado === 'falta' || h.estado === 'menos'
-      ? 'border-brecha bg-brecha-fondo text-brecha'
-      : 'border-linea bg-superficie text-tinta';
+    if (h.estado === 'falta' || h.estado === 'menos')
+      return 'border-brecha bg-brecha-fondo text-brecha';
+    if (h.estado === 'parecido') return 'border-aviso-borde bg-aviso-fondo text-aviso-tinta';
+    return 'border-linea bg-superficie text-tinta';
   }
 }
 
@@ -193,6 +203,14 @@ export function herramientasPedidas(
     requisitos?: { nombre: string; obligatorio: boolean }[];
     cumple?: string[];
     brechas: string[];
+    detalle?: {
+      requisito: string;
+      obligatorio: boolean;
+      estado: string;
+      ficha: string | null;
+      anosTiene: number | null;
+      anosPide: number | null;
+    }[];
   } | null,
   stackDelNucleo: readonly string[],
   hayCalce: boolean,
@@ -201,6 +219,17 @@ export function herramientasPedidas(
   if (!analisis || !requisitos.length || !hayCalce) {
     const nombres = requisitos.length ? requisitos.map((r) => r.nombre) : stackDelNucleo;
     return nombres.map((nombre) => ({ nombre, obligatorio: true, estado: 'sin_dato' }));
+  }
+  // Desde la ficha por skill el servicio dice cómo calzó cada requisito: se usa tal cual.
+  if (analisis.detalle?.length) {
+    return analisis.detalle.map((d): HerramientaPedida => {
+      const base = { nombre: d.requisito, obligatorio: d.obligatorio };
+      if (d.estado === 'cumple') return { ...base, estado: 'si' };
+      if (d.estado === 'parecido') return { ...base, estado: 'parecido', detalle: d.ficha ?? '' };
+      if (d.estado === 'menos_anos')
+        return { ...base, estado: 'menos', detalle: deAnos(d.anosTiene ?? 0, d.anosPide ?? 0) };
+      return { ...base, estado: 'falta' };
+    });
   }
   const cumple = new Set((analisis.cumple ?? []).map((x) => x.toLowerCase()));
   const faltan = new Set(
@@ -214,6 +243,8 @@ export function herramientasPedidas(
   );
   return requisitos.map((r) => {
     const k = r.nombre.toLowerCase();
+    const parecida = parecidaA(conMenos.get(k));
+    if (parecida) return { ...r, estado: 'parecido', detalle: parecida };
     if (conMenos.has(k)) return { ...r, estado: 'menos', detalle: conMenos.get(k)! };
     if (faltan.has(k)) return { ...r, estado: 'falta' };
     if (cumple.has(k)) return { ...r, estado: 'si' };
@@ -237,16 +268,33 @@ export function herramientasDeTarjeta(a: {
   const de = (h: string) => brechas.find((b) => b.nombre.toLowerCase() === h.toLowerCase());
   const delStack: HerramientaPedida[] = a.stack.map((nombre) => {
     const b = de(nombre);
+    const parecida = parecidaA(b?.detalle);
+    if (parecida) return { nombre, obligatorio: true, estado: 'parecido', detalle: parecida };
     if (b?.detalle) return { nombre, obligatorio: true, estado: 'menos', detalle: b.detalle };
     if (b) return { nombre, obligatorio: true, estado: 'falta' };
     return { nombre, obligatorio: true, estado: a.calce === null ? 'sin_dato' : 'si' };
   });
   const extra: HerramientaPedida[] = brechas
     .filter((b) => !a.stack.some((h) => h.toLowerCase() === b.nombre.toLowerCase()))
-    .map((b) =>
-      b.detalle
+    .map((b): HerramientaPedida => {
+      const parecida = parecidaA(b.detalle);
+      if (parecida)
+        return { nombre: b.nombre, obligatorio: true, estado: 'parecido', detalle: parecida };
+      return b.detalle
         ? { nombre: b.nombre, obligatorio: true, estado: 'menos', detalle: b.detalle }
-        : { nombre: b.nombre, obligatorio: true, estado: 'falta' },
-    );
+        : { nombre: b.nombre, obligatorio: true, estado: 'falta' };
+    });
   return [...delStack, ...extra];
+}
+
+/** «parecida: Fastify» (como lo escribe el servicio en las brechas) → «Fastify». */
+function parecidaA(detalle: string | undefined): string | null {
+  const m = detalle ? /^parecida: (.+)$/.exec(detalle) : null;
+  return m ? m[1]!.trim() : null;
+}
+
+/** «1 de 3 años», como el servicio escribe las brechas con menos años. */
+function deAnos(tiene: number, pide: number): string {
+  const n = Number.isInteger(tiene) ? String(tiene) : tiene.toFixed(1).replace('.', ',');
+  return `${n} de ${pide} ${pide === 1 ? 'año' : 'años'}`;
 }

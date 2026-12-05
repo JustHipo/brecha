@@ -62,6 +62,10 @@ export const routes: Routes = [
         loadComponent: () => import('./funciones/avisos/aviso').then((m) => m.AvisoPagina),
       },
       {
+        path: 'mi-stack',
+        loadComponent: () => import('./funciones/stack/mi-stack').then((m) => m.MiStackPagina),
+      },
+      {
         path: 'preguntar',
         loadComponent: () =>
           import('./funciones/preguntar/preguntar').then((m) => m.PreguntarPagina),

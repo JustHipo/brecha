@@ -75,12 +75,118 @@ export interface Requisito {
   nombre: string;
   obligatorio: boolean;
   anos: number | null;
+  /** La frase del aviso de donde salió el requisito (ficha-skills.md, FS-D18). */
+  cita?: string | null;
+}
+
+export type EstadoRequisito = 'cumple' | 'parecido' | 'menos_anos' | 'falta';
+
+/** Cómo calzó cada requisito con tu stack: con qué ficha, por qué nombre y con qué respaldo. */
+export interface DetalleRequisito {
+  requisito: string;
+  obligatorio: boolean;
+  estado: EstadoRequisito;
+  ficha: string | null;
+  /** propia, mismo, cubre o parecido. */
+  tipo: string | null;
+  /** El nombre con que calzó («ecs» en «AWS (ECS)»). */
+  por: string | null;
+  nivel: NivelFicha | null;
+  /** persona, regla, ia o wikidata. */
+  origen: string | null;
+  anosTiene: number | null;
+  anosPide: number | null;
+  proyectos: string[];
+  deducida: boolean;
+  cita: string | null;
 }
 
 export interface AvisoIaDetalle extends AvisoIa {
   texto: string;
   cumple: string[];
   requisitos: Requisito[];
+  /** Vacío en avisos analizados antes de la ficha por skill hasta que se recalculan. */
+  detalle?: DetalleRequisito[];
+}
+
+// Mi stack (docs/diseno/ficha-skills.md): fichas, relaciones y lo que más sale en rojo.
+export type NivelFicha = 'produccion' | 'personal' | 'curso';
+export type TipoFicha = 'herramienta' | 'practica';
+export type TipoRelacion = 'mismo' | 'parecido' | 'cubre';
+export type EstadoRelacion = 'propuesta' | 'confirmada' | 'descartada';
+
+export interface FichaEntrada {
+  nombre: string;
+  anos: number;
+  tipo: TipoFicha;
+  nivel: NivelFicha | null;
+  proyectos: string[];
+  descripcion: string;
+}
+
+export interface Ficha extends FichaEntrada {
+  id: number;
+  /** La dedujo la IA y no la has confirmado: cuenta, pero se muestra aparte. */
+  deducida: boolean;
+}
+
+export interface MiStack {
+  anosTotales: number;
+  fichas: Ficha[];
+  /** Todos los proyectos usados en tus fichas, para sugerir al escribir. */
+  proyectos: string[];
+  niveles: NivelFicha[];
+  pesos: { nivel: Record<string, number>; parecido: number };
+  certezaParaAplicarSola: number;
+}
+
+export interface RelacionStack {
+  id: number;
+  /** El término normalizado, como sale en los avisos. */
+  termino: string;
+  ficha: string;
+  tipo: TipoRelacion;
+  certeza: number;
+  origen: 'persona' | 'ia' | 'regla' | 'wikidata';
+  estado: EstadoRelacion;
+  aplicadaSola: boolean;
+  /** En cuántos avisos cambiaría el calce (solo en la lista de relaciones). */
+  impacto?: number;
+}
+
+export interface NuevaRelacion {
+  termino: string;
+  ficha: string;
+  tipo: TipoRelacion;
+  origen?: 'persona' | 'ia';
+  certeza?: number;
+  motivo?: string;
+}
+
+export interface TerminoEnRojo {
+  termino: string;
+  texto: string;
+  avisosEnRojo: number;
+  /** Hay una propuesta esperando tu sí en «Por revisar». */
+  propuestaPendiente: boolean;
+  /** Descartaste alguna relación para este término. */
+  descartada: boolean;
+  revisadoPorIa: boolean;
+}
+
+export interface Clasificacion {
+  estimado: boolean;
+  terminos: number;
+  estimadoUsd: number;
+  llamadas: number;
+  propuestas: number;
+  aplicadasSolas: RelacionStack[];
+  costoUsd: number;
+  error: string | null;
+}
+
+export interface ConRecalculo {
+  recalculados: number;
 }
 
 export interface ConteoAvisos {
@@ -170,6 +276,56 @@ export class Ia {
   }
   guardarPerfil(perfil: Perfil) {
     return this.http.put<PerfilGuardado>(`${BASE_IA}/perfil`, perfil);
+  }
+
+  // Mi stack. Cada cambio devuelve cuántos avisos recalcularon su calce.
+  miStack() {
+    return this.http.get<MiStack>(`${BASE_IA}/stack`);
+  }
+  fijarAnosTotales(anosTotales: number) {
+    return this.http.put<ConRecalculo & { anosTotales: number }>(`${BASE_IA}/stack/anos-totales`, {
+      anosTotales,
+    });
+  }
+  crearFicha(f: FichaEntrada) {
+    return this.http.post<ConRecalculo & { ficha: Ficha }>(`${BASE_IA}/stack/fichas`, f);
+  }
+  editarFicha(id: number, f: FichaEntrada) {
+    return this.http.put<ConRecalculo & { ficha: Ficha }>(`${BASE_IA}/stack/fichas/${id}`, f);
+  }
+  borrarFicha(id: number) {
+    return this.http.delete<ConRecalculo & { borrada: number }>(`${BASE_IA}/stack/fichas/${id}`);
+  }
+  relaciones(estado?: EstadoRelacion) {
+    const params = estado ? new HttpParams().set('estado', estado) : undefined;
+    return this.http.get<{ items: RelacionStack[] }>(`${BASE_IA}/stack/relaciones`, { params });
+  }
+  crearRelacion(r: NuevaRelacion) {
+    return this.http.post<ConRecalculo & { relacion: RelacionStack; yaDecidida?: boolean }>(
+      `${BASE_IA}/stack/relaciones`,
+      r,
+    );
+  }
+  decidirRelaciones(ids: number[], accion: 'confirmar' | 'descartar', tipo?: TipoRelacion) {
+    return this.http.post<ConRecalculo & { items: RelacionStack[]; noEncontradas: number }>(
+      `${BASE_IA}/stack/relaciones/decidir`,
+      { ids, accion, ...(tipo ? { tipo } : {}) },
+    );
+  }
+  aplicadasSolas(desde?: string) {
+    const params = desde ? new HttpParams().set('desde', desde) : undefined;
+    return this.http.get<{ items: RelacionStack[] }>(`${BASE_IA}/stack/aplicadas-solas`, {
+      params,
+    });
+  }
+  terminosEnRojo(limite = 30) {
+    return this.http.get<{ items: TerminoEnRojo[]; total: number }>(`${BASE_IA}/stack/terminos`, {
+      params: new HttpParams().set('limite', limite),
+    });
+  }
+  /** Con `estimar` solo cuenta términos y costo; sin él, gasta la llave de OpenAI. */
+  clasificarTerminos(estimar: boolean) {
+    return this.http.post<Clasificacion>(`${BASE_IA}/stack/clasificar`, { estimar });
   }
 
   avisos(f: FiltrosAvisos = {}) {

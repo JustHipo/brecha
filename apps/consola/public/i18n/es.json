@@ -27,7 +27,8 @@
     "propiedades": "Propiedades",
     "busqueda": "Tu búsqueda",
     "importarArriendos": "Importar",
-    "perfil": "Perfil"
+    "perfil": "Perfil",
+    "miStack": "Mi stack"
   },
   "busqueda": {
     "abrir": "Buscar o ejecutar…",
@@ -485,7 +486,8 @@
       "agregar": "Agregar",
       "guardar": "Guardar perfil",
       "sinGuardar": "Hay cambios sin guardar",
-      "guardado": "Perfil guardado: {{n}} avisos recalcularon su calce"
+      "guardado": "Perfil guardado: {{n}} avisos recalcularon su calce",
+      "movido": "Tus herramientas, años, niveles y proyectos ahora viven en Mi stack."
     },
     "faltaCredencial": "Falta la credencial.",
     "irAjustes": "Guárdala en Ajustes"
@@ -543,7 +545,23 @@
     "sinRequisitos": "El análisis no encontró requisitos.",
     "sinBrechas": "Sin brechas con tu perfil.",
     "sueldo": "Sueldo",
-    "textoAviso": "Texto del aviso"
+    "textoAviso": "Texto del aviso",
+    "estados": {
+      "cumple": "Cumples",
+      "parecido": "Parecido",
+      "menos_anos": "Menos años",
+      "falta": "Por cubrir"
+    },
+    "grupos": {
+      "cumples": "Cumples ({{n}})",
+      "aMedias": "A medias ({{n}})",
+      "porCubrir": "Por cubrir ({{n}})"
+    },
+    "con": "con",
+    "anosTienes": "tienes {{n}}",
+    "agregarEvidencia": "agregar evidencia",
+    "agregarEvidenciaDe": "Agregar evidencia a {{ficha}}",
+    "loTengoDe": "Lo tengo con otro nombre: {{requisito}}"
   },
   "preguntar": {
     "titulo": "Preguntar",
@@ -817,7 +835,8 @@
     "requisitos": "Requisitos",
     "iaApagada": "El servicio con IA no está corriendo: cuando vuelva verás qué te falta.",
     "sinPerfil": "Carga tu perfil en Ajustes para ver qué herramientas te faltan.",
-    "porAnalizar": "Todavía no se compara con tu perfil: aparece en unos minutos."
+    "porAnalizar": "Todavía no se compara con tu perfil: aparece en unos minutos.",
+    "parecida": "parecida a {{ficha}}"
   },
   "pasos": {
     "tePiden": "Te piden",
@@ -1230,5 +1249,115 @@
     "verPerfil": "Ver tu perfil",
     "noSePudo": "Sin revisar",
     "fichaAyuda": "Es un aviso: no cambia el estado de la postulación."
+  },
+  "miStack": {
+    "titulo": "Mi stack",
+    "resumen": "Tus fichas, lo que la IA propone y lo que más sale en rojo. Nada cambia tu experiencia sin tu sí.",
+    "ficha": "Ficha",
+    "nivel": "Nivel",
+    "proyectos": "Proyectos",
+    "nombre": "Nombre",
+    "tipo": "Tipo",
+    "descripcion": "Descripción (opcional)",
+    "proyectosAyuda": "Separados por coma, por ejemplo: uPlanner, Brecha",
+    "proyectosConocidos": "Tus proyectos:",
+    "sumarProyecto": "Sumar el proyecto {{proyecto}}",
+    "sinNivel": "Sin nivel",
+    "sinProyectos": "Sin proyectos",
+    "deducida": "Deducida",
+    "sugerido": "Sugerido: {{nivel}}, como tus otras fichas de {{proyecto}}.",
+    "usar": "Usar",
+    "usarSugerido": "Usar {{nivel}} (por {{proyecto}})",
+    "niveles": {
+      "produccion": "Producción",
+      "personal": "Proyecto personal",
+      "curso": "Curso o universidad"
+    },
+    "tiposFicha": {
+      "herramienta": "Herramienta",
+      "practica": "Práctica"
+    },
+    "tipos": {
+      "mismo": "Es lo mismo",
+      "cubre": "Mi ficha lo cubre",
+      "parecido": "Parecido",
+      "propia": "Tu ficha"
+    },
+    "tiposAyuda": {
+      "mismo": "Otro nombre para lo mismo (Function calling = Tool calling): cuenta completo.",
+      "cubre": "Tu ficha incluye esto (AWS cubre ECS): cuenta completo.",
+      "parecido": "Algo cercano pero no igual (Express y Fastify): cuenta la mitad."
+    },
+    "origenes": {
+      "persona": "tuya",
+      "ia": "propuesta por la IA",
+      "regla": "regla de Brecha",
+      "wikidata": "Wikidata"
+    },
+    "fichas": {
+      "titulo": "Tus fichas",
+      "texto": "Una por herramienta o práctica, con dónde la usaste. El nivel pesa en el calce: producción 1, proyecto personal 0,8, curso 0,5."
+    },
+    "nuevaFicha": "Nueva ficha",
+    "editarFicha": "Editar ficha",
+    "editar": "Editar",
+    "editarDe": "Editar {{ficha}}",
+    "guardar": "Guardar",
+    "cancelar": "Cancelar",
+    "quitarSeguro": "¿Quitar?",
+    "si": "Sí",
+    "no": "No",
+    "fichaGuardada": "{{ficha}} guardada: {{n}} avisos recalcularon su calce",
+    "fichaQuitada": "{{ficha}} quitada: {{n}} avisos recalcularon su calce",
+    "hacia": "corresponde a",
+    "certeza": "certeza {{n}} %",
+    "impacto": "en {{n}} avisos",
+    "confirmar": "Confirmar",
+    "descartar": "Descartar",
+    "revertir": "Revertir",
+    "confirmadasN": "{{k}} confirmadas: {{n}} avisos recalcularon su calce",
+    "descartadasN": "{{k}} descartadas: {{n}} avisos recalcularon su calce",
+    "propuestas": {
+      "titulo": "Por revisar",
+      "texto": "Lo que la IA cree que tienes con otro nombre, primero lo que cambia más avisos. Solo cuenta cuando lo confirmas.",
+      "vacio": "No hay propuestas por revisar.",
+      "todas": "Marcar todas",
+      "marcar": "Marcar {{termino}} → {{ficha}}",
+      "confirmarMarcadas": "Confirmar marcadas ({{n}})",
+      "descartarMarcadas": "Descartar marcadas ({{n}})"
+    },
+    "solas": {
+      "titulo": "Aplicadas solas",
+      "texto": "La IA las aplicó por ser lo mismo con certeza alta (últimos {{dias}} días). Si alguna no corresponde, revértela."
+    },
+    "rojo": {
+      "titulo": "Lo que más sale en rojo",
+      "texto": "Requisitos que no calzan con ninguna ficha, por cuántos avisos los piden ({{total}} distintos).",
+      "vacio": "Nada en rojo: o no hay avisos analizados o ya los tienes todos.",
+      "enAvisos": "en {{n}} avisos",
+      "revisado": "la IA no encontró ficha",
+      "estimar": "Revisar con IA…",
+      "nada": "No hay términos nuevos por revisar.",
+      "estimado": "{{n}} términos sin revisar, en {{llamadas}} llamadas: unos US$ {{usd}} con tu llave.",
+      "clasificar": "Revisar ahora (US$ {{usd}})",
+      "clasificado": "Listo: {{propuestas}} propuestas y {{solas}} aplicadas solas (US$ {{usd}})",
+      "error": "La revisión se detuvo: {{error}}",
+      "propuestaPendiente": "propuesta por revisar",
+      "descartada": "descartaste una relación"
+    },
+    "confirmadas": {
+      "titulo": "Relaciones confirmadas ({{n}})",
+      "texto": "Las que cuentan en tu calce. Quitar una la deja descartada."
+    },
+    "loTengo": "Lo tengo con otro nombre",
+    "agregarComoFicha": "Agregar a mi stack",
+    "relacionar": {
+      "ficha": "«{{termino}}» es parte de",
+      "elegir": "Elige una ficha",
+      "tipo": "Cómo se relaciona",
+      "guardar": "Guardar",
+      "hecho": "«{{termino}}» ahora cuenta con {{ficha}}: {{n}} avisos recalcularon su calce",
+      "sinFichas": "Primero agrega tus fichas en"
+    }
   }
 }
