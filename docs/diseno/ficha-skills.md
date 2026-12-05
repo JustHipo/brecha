@@ -168,9 +168,17 @@ Tres tablas nuevas en el servicio con IA (Alembic `0007`), en vez de listas dent
 **Soluciones aplicadas:** se toma el trozo del requisito con esa clave, como lo escribió el aviso.
 
 ### F6: Medición, build e instalación
-**Estado**: ⬜ Pendiente
+**Estado**: 🔄 Medición y versión 0.2.5 hechas (5-dic-2026); la Release espera el merge a `main` con tu sí (P-BRECHA-GIT)
 - Script local (tus datos no entran al repo, ADR 0008) que repite la tabla de la sección 3 antes y después. Versión 0.2.5, build firmada, instalación en el Mac con respaldo, Release.
 - **Hecho cuando:** el rojo falso baja y React, GCP y RAG siguen rojos.
+
+**Archivos modificados**:
+| Archivo | Cambio |
+|---|---|
+| `services/ia/scripts/medir_calce.py` | Mide el rojo con lo que exporta la API (perfil, avisos y requisitos) en una carpeta fuera del repo; con `--fichas` usa también tus fichas y relaciones confirmadas. Dice si React, GCP y RAG siguen rojos |
+| `apps/escritorio/package.json` | Versión 0.2.5 |
+
+**Medición** (5-dic, la misma exportación de tu base que en F1, sin escribir en ella; todavía sin tus fichas ni relaciones): 102 avisos; marcas rojas de 586 a 525 (−61, 10 %), 8 en ámbar (menos años) y calce medio de 53,0 a 57,0. Siguen rojas React 38, GCP 20 y RAG 14, como debe ser. La semilla de Wikidata no cambió ninguno de tus avisos: sus alias son variantes de nombres que tus avisos ya escriben igual. Lo que queda de rojo falso (Express 4, Cursor 4, Arquitectura hexagonal 4, Integraciones 4, Coding agéntico…) baja cuando cargues tus fichas y confirmes relaciones en Mi stack, o con la pasada en lote, que pide estimar el costo y tu sí antes (FS-D19).
 
 Cada fase cierra con checkpoint. Rama `ficha-skills` desde `main`, PR hacia `main`; merge solo con CI verde y tu sí (P-BRECHA-GIT).
 

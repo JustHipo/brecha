@@ -1,4 +1,4 @@
-"""Genera src/ia/dominio/semilla_wikidata.json: alias de tecnologías sacados de Wikidata (CC0).
+"""Genera src/ia/dominio/semilla_wikidata.py: alias de tecnologías sacados de Wikidata (CC0).
 
 Uso: uv run python scripts/semilla_wikidata.py
 Busca cada nombre canónico de la lista, toma la entidad cuya descripción dice que es software, lenguaje,

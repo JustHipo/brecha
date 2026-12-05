@@ -74,6 +74,20 @@ def test_sin_perfil_se_analiza_pero_no_hay_calce_y_se_recalcula_despues() -> Non
     assert calce is not None and calce.puntaje == 100
 
 
+def test_al_actualizar_se_rehacen_solo_si_hay_calces_sin_detalle() -> None:
+    repo, perfiles = AvisosEnMemoria(), PerfilFijo(PERFIL)
+    id1, _ = repo.guardar(aviso(1))
+    AnalizarAvisos(ModeloFalso(), repo, perfiles, Trazas(), lambda: AHORA, PRECIOS).ejecutar()
+    caso = RecalcularCalces(repo, perfiles)
+    assert caso.si_hay_calces_viejos() == 0  # ya trae detalle: no hace nada
+    viejo = repo.d[id1].calce
+    assert viejo is not None and viejo.detalle
+    repo.d[id1] = replace(repo.d[id1], calce=replace(viejo, detalle=()))  # como lo dejó la 0.2.4
+    assert caso.si_hay_calces_viejos() == 1
+    nuevo = repo.d[id1].calce
+    assert nuevo is not None and nuevo.detalle
+
+
 def test_cuota_agotada_detiene_y_deja_el_aviso_para_despues() -> None:
     repo = AvisosEnMemoria()
     repo.guardar(aviso(1))
