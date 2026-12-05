@@ -8,7 +8,7 @@ from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Qu
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from openai import OpenAI
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from ia.aplicacion.casos.stack import contar_terminos, impacto, rojos
 from ia.aplicacion.puertos import (
@@ -42,7 +42,7 @@ from ia.infraestructura.llavero import Llavero
 from ia.infraestructura.postgres.avisos import detalle_a_json
 from ia.infraestructura.postgres.correos import RepositorioPostgresDeCorreos
 from ia.infraestructura.postgres.motor import crear_motor
-from ia.infraestructura.postgres.stack import FichaRepetida
+from ia.infraestructura.postgres.stack import FichaNoExiste, FichaRepetida
 from ia.infraestructura.verificador import VerificadorDeTokens
 
 HOSTS = {"127.0.0.1", "localhost"}
@@ -76,17 +76,94 @@ class PerfilEntrada(BaseModel):
     anosTotales: float = Field(ge=0, le=60)
 
 
-class FichaEntrada(BaseModel):
+Proyectos = list[Annotated[str, Field(min_length=1, max_length=60, pattern=r"\S")]]
+
+
+class FichaDatos(BaseModel):
     nombre: str = Field(min_length=1, max_length=80)
     anos: float = Field(ge=0, le=60)
     tipo: Literal["herramienta", "practica"] = "herramienta"
     nivel: Literal["produccion", "personal", "curso"] | None = None
     # Informativo (FS-D24): lo escribe la persona; no cambia el calce.
     dominio: Literal["basico", "intermedio", "avanzado"] | None = None
-    proyectos: list[Annotated[str, Field(min_length=1, max_length=60, pattern=r"\S")]] = Field(
-        default_factory=list, max_length=20
-    )
+    proyectos: Proyectos = Field(default_factory=list, max_length=20)
     descripcion: str = Field("", max_length=2000)
+
+
+def _con_motivo_si_es_ia(origen: str, motivo: str | None) -> None:
+    # Lo que escribe una IA lleva su motivo: así la persona entiende el cambio antes de revertirlo (FS-D25).
+    if origen == "ia" and not (motivo or "").strip():
+        raise ValueError("Un cambio con origen ia necesita motivo")
+
+
+class Autoria(BaseModel):
+    # persona: la consola. ia: una IA por MCP, solo con lo que la persona pidió o aprobó (FS-D25).
+    origen: Literal["persona", "ia"] = "persona"
+    motivo: str | None = Field(None, max_length=300)
+
+    @model_validator(mode="after")
+    def _motivo(self) -> "Autoria":
+        _con_motivo_si_es_ia(self.origen, self.motivo)
+        return self
+
+
+class FichaEntrada(FichaDatos, Autoria):
+    pass
+
+
+class EdicionDeFicha(BaseModel):
+    """Una edición parcial: solo cambia lo que viene. nivel o dominio en null los borra."""
+
+    ficha: str = Field(min_length=1, max_length=80)
+    nombre: str | None = Field(None, min_length=1, max_length=80)
+    anos: float | None = Field(None, ge=0, le=60)
+    tipo: Literal["herramienta", "practica"] | None = None
+    nivel: Literal["produccion", "personal", "curso"] | None = None
+    dominio: Literal["basico", "intermedio", "avanzado"] | None = None
+    proyectos: Proyectos | None = Field(None, max_length=20)
+    descripcion: str | None = Field(None, max_length=2000)
+
+    @model_validator(mode="after")
+    def _algo(self) -> "EdicionDeFicha":
+        no_nulos = {"nombre", "anos", "tipo", "proyectos", "descripcion"}
+        for k in self.model_fields_set & no_nulos:
+            if getattr(self, k) is None:
+                raise ValueError(f"{k} no puede ser null")
+        if not self.model_fields_set - {"ficha"}:
+            raise ValueError(f"Nada que cambiar en {self.ficha}")
+        return self
+
+    def campos(self) -> dict[str, Any]:
+        v: dict[str, Any] = {k: getattr(self, k) for k in self.model_fields_set if k != "ficha"}
+        if "nombre" in v:
+            v["nombre"] = v["nombre"].strip()
+        if "descripcion" in v:
+            v["descripcion"] = v["descripcion"].strip()
+        if "proyectos" in v:
+            v["proyectos"] = tuple(dict.fromkeys(p.strip() for p in v["proyectos"] if p.strip()))
+        return v
+
+
+class LoteDeFichas(Autoria):
+    crear: list[FichaDatos] = Field(default_factory=list, max_length=100)
+    editar: list[EdicionDeFicha] = Field(default_factory=list, max_length=200)
+
+    @model_validator(mode="after")
+    def _no_vacio(self) -> "LoteDeFichas":
+        if not self.crear and not self.editar:
+            raise ValueError("El lote viene vacío")
+        return self
+
+
+class RevertirEntrada(BaseModel):
+    ids: list[int] | None = Field(None, min_length=1, max_length=200)
+    lote: str | None = Field(None, min_length=1, max_length=36)
+
+    @model_validator(mode="after")
+    def _uno(self) -> "RevertirEntrada":
+        if (self.ids is None) == (self.lote is None):
+            raise ValueError("Indica ids o lote, uno de los dos")
+        return self
 
 
 class AnosTotalesEntrada(BaseModel):
@@ -510,7 +587,7 @@ def crear_app(
     def _repetida(e: FichaRepetida) -> HTTPException:
         return HTTPException(409, {"codigo": "FICHA_REPETIDA", "mensaje": f"Ya hay una ficha llamada {e}"})
 
-    def _ficha(cuerpo: FichaEntrada) -> Ficha:
+    def _ficha(cuerpo: FichaDatos) -> Ficha:
         proyectos = tuple(dict.fromkeys(p.strip() for p in cuerpo.proyectos if p.strip()))
         return Ficha(
             cuerpo.nombre.strip(),
@@ -552,7 +629,7 @@ def crear_app(
     def crear_ficha(cuerpo: FichaEntrada, _: Annotated[str, Depends(con_token)]) -> dict[str, Any]:
         s = srv()
         try:
-            f = s.stack.crear_ficha(_ficha(cuerpo))
+            f = s.stack.crear_ficha(_ficha(cuerpo), cuerpo.origen, cuerpo.motivo)
         except FichaRepetida as e:
             raise _repetida(e) from e
         return {"ficha": vista_ficha(f), "recalculados": s.recalcular_calces()}
@@ -561,7 +638,7 @@ def crear_app(
     def editar_ficha(id: int, cuerpo: FichaEntrada, _: Annotated[str, Depends(con_token)]) -> dict[str, Any]:
         s = srv()
         try:
-            f = s.stack.editar_ficha(id, _ficha(cuerpo))
+            f = s.stack.editar_ficha(id, _ficha(cuerpo), cuerpo.origen, cuerpo.motivo)
         except FichaRepetida as e:
             raise _repetida(e) from e
         if f is None:
@@ -569,11 +646,65 @@ def crear_app(
         return {"ficha": vista_ficha(f), "recalculados": s.recalcular_calces()}
 
     @app.delete("/api/ia/stack/fichas/{id}")
-    def borrar_ficha(id: int, _: Annotated[str, Depends(con_token)]) -> dict[str, Any]:
+    def borrar_ficha(
+        id: int,
+        _: Annotated[str, Depends(con_token)],
+        origen: Literal["persona", "ia"] = "persona",
+        motivo: Annotated[str | None, Query(max_length=300)] = None,
+    ) -> dict[str, Any]:
+        try:
+            _con_motivo_si_es_ia(origen, motivo)
+        except ValueError as e:
+            raise HTTPException(400, {"codigo": "VALIDACION", "mensaje": str(e), "campo": "motivo"}) from e
         s = srv()
-        if not s.stack.borrar_ficha(id):
+        if not s.stack.borrar_ficha(id, origen, motivo):
             raise _no_encontrado("ficha")
         return {"borrada": id, "recalculados": s.recalcular_calces()}
+
+    @app.post("/api/ia/stack/fichas/lote")
+    def lote_de_fichas(cuerpo: LoteDeFichas, _: Annotated[str, Depends(con_token)]) -> dict[str, Any]:
+        """Crea y edita varias fichas de una vez, todo o nada, con un solo recálculo (ficha-skills.md, F8)."""
+        s = srv()
+        try:
+            lote, creadas, editadas, iguales = s.stack.aplicar_lote(
+                [_ficha(x) for x in cuerpo.crear],
+                [(x.ficha, x.campos()) for x in cuerpo.editar],
+                cuerpo.origen,
+                cuerpo.motivo,
+            )
+        except FichaRepetida as e:
+            raise _repetida(e) from e
+        except FichaNoExiste as e:
+            raise HTTPException(
+                404, {"codigo": "NO_ENCONTRADO", "mensaje": f"No hay una ficha llamada {e}", "campo": "ficha"}
+            ) from e
+        hubo = bool(creadas or editadas)
+        return {
+            "lote": lote if hubo else None,
+            "creadas": [vista_ficha(f) for f in creadas],
+            "editadas": [vista_ficha(f) for f in editadas],
+            "sinCambios": iguales,
+            "recalculados": s.recalcular_calces() if hubo else 0,
+        }
+
+    @app.get("/api/ia/stack/cambios")
+    def cambios_de_fichas(
+        _: Annotated[str, Depends(con_token)],
+        origen: Literal["persona", "ia"] | None = None,
+        limite: Annotated[int, Query(ge=1, le=500)] = 50,
+        revertidos: bool = False,
+    ) -> dict[str, Any]:
+        return {"items": srv().stack.cambios(origen, limite, revertidos)}
+
+    @app.post("/api/ia/stack/cambios/revertir")
+    def revertir_cambios(cuerpo: RevertirEntrada, _: Annotated[str, Depends(con_token)]) -> dict[str, Any]:
+        s = srv()
+        hechos, conflictos = s.stack.revertir(cuerpo.ids, cuerpo.lote)
+        return {
+            "revertidos": hechos,
+            "conflictos": conflictos,
+            "recalculados": s.recalcular_calces() if hechos else 0,
+        }
 
     @app.get("/api/ia/stack/relaciones")
     def listar_relaciones(

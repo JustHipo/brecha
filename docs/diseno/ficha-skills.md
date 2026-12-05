@@ -216,6 +216,20 @@ Tres tablas nuevas en el servicio con IA (Alembic `0007`), en vez de listas dent
 | `services/nucleo/src/stack/infraestructura/mcp-stack.ts` | Instrucciones y descripción de `ver_mi_stack` con el dominio |
 | `services/nucleo/src/stack/aplicacion/casos-de-stack.spec.ts`, `infraestructura/mcp-stack.spec.ts` | Pruebas del dominio y de `sinDominio`, también por MCP |
 
+### F8: Mi stack editable por MCP (FS-D25)
+**Estado**: 🔄 En progreso (misma rama `ficha-dominio` y mismo PR que F7, a pedido de Juan; de corrido, con pruebas entre fases)
+- F8.1 servicio con IA: historial `ia.cambio_ficha` (migración 0009), lote de fichas (todo o nada, un recálculo), lista de cambios y revertir por id o por lote. ✅
+- F8.2 núcleo y MCP: `crear_ficha`, `editar_fichas` (una o varias, parcial, también el dominio) y `quitar_ficha`, siempre con origen ia y motivo.
+- F8.3 consola: «Cambios hechos por la IA» en Mi stack, con Revertir por cambio o por lote.
+
+**Archivos modificados (F8.1)**:
+| Archivo | Cambio |
+|---|---|
+| `services/ia/alembic/versions/20261205_0009_cambios_de_ficha.py`, `infraestructura/postgres/tablas.py` | Tabla `ia.cambio_ficha`: acción, origen, ficha, antes y después (con las relaciones si se quitó), motivo, lote, revertido |
+| `services/ia/src/ia/infraestructura/postgres/stack.py` | Crear, editar y quitar anotan el cambio en la misma transacción; `aplicar_lote`; `cambios`; `revertir` con conflictos |
+| `services/ia/src/ia/entradas/api.py` | `origen` y `motivo` en fichas; `POST /fichas/lote`, `GET /cambios`, `POST /cambios/revertir` |
+| `services/ia/tests/test_api_stack.py` | Motivo obligatorio para la IA, historial, lote atómico y parcial, conflicto al revertir, quitar y revertir con relaciones |
+
 Cada fase cierra con checkpoint. Rama `ficha-skills` desde `main`, PR hacia `main`; merge solo con CI verde y tu sí (P-BRECHA-GIT).
 
 ## 8. Decisiones
@@ -259,5 +273,6 @@ Para confirmar uno por uno, no se cargan solos: Function calling, Tool use → T
 | FS-D22 | `ALIAS` y `CUBRE` siguen en el código como reglas base (origen «regla») y no se copian a la base: así una versión nueva los mejora sin migrar datos. Ajusta FS-D4 | Claude (5-dic, en F2) |
 | FS-D23 | La semilla de Wikidata se cura a mano (`EXCLUIDOS`) y vive como módulo de Python | Claude (5-dic, en F3) |
 | FS-D24 | Cada ficha tiene además un **dominio** opcional (básico, intermedio o avanzado) que escribe la persona a mano. Es informativo: no pesa en el calce y los pesos de FS-D15 siguen iguales. Complementa FS-D17: los tres niveles de uso se mantienen. La IA lo lee para preparar postulaciones, pero no lo escribe (FS-D7) | Juan (5-dic, vía la sesión «Brecha · revisión de Mi stack») |
+| FS-D25 | Ajusta FS-D7: una IA conectada por MCP **puede escribir** fichas (crear, editar, también en lote, y quitar), pero solo lo que la persona pidió o aprobó en la conversación. Cada cambio guarda origen, motivo (obligatorio si es de la IA) y cómo estaba antes, y se revierte desde Mi stack; revertir no pisa lo que la persona cambió después | Juan (5-dic, vía la sesión «Nuevo MCP Brecha: acciones del stack») + Claude (historial y conflictos) |
 
 Juan dio «Continuar» al checkpoint del plan v2 el 5-dic: se arranca F1.

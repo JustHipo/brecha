@@ -163,6 +163,23 @@ relacion = Table(
     Column("decidida_en", DateTime(timezone=True)),
 )
 
+# Historial de cambios de fichas (ficha-skills.md, F8): se revisa y se revierte desde Mi stack.
+cambio_ficha = Table(
+    "cambio_ficha",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("accion", String(10), nullable=False),  # crear, editar o quitar
+    Column("origen", String(20), nullable=False),  # persona o ia
+    Column("ficha_id", Integer),  # sin FK: la ficha puede ya no existir
+    Column("ficha", String(80), nullable=False),
+    Column("antes", JSONB),  # la ficha (y sus relaciones, si se quitó) antes del cambio
+    Column("despues", JSONB),
+    Column("motivo", String(300)),
+    Column("lote", String(36)),
+    Column("creado_en", DateTime(timezone=True), nullable=False),
+    Column("revertido_en", DateTime(timezone=True)),
+)
+
 aviso_red = Table(
     "aviso_red",
     metadata,
