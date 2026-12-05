@@ -168,7 +168,7 @@ Tres tablas nuevas en el servicio con IA (Alembic `0007`), en vez de listas dent
 **Soluciones aplicadas:** se toma el trozo del requisito con esa clave, como lo escribió el aviso.
 
 ### F6: Medición, build e instalación
-**Estado**: 🔄 Medición y versión 0.2.5 hechas (5-dic-2026); la Release espera el merge a `main` con tu sí (P-BRECHA-GIT)
+**Estado**: 🔄 Medición hecha y 0.2.5 instalada en el Mac (5-dic-2026); la Release espera el merge a `main` con tu sí (P-BRECHA-GIT)
 - Script local (tus datos no entran al repo, ADR 0008) que repite la tabla de la sección 3 antes y después. Versión 0.2.5, build firmada, instalación en el Mac con respaldo, Release.
 - **Hecho cuando:** el rojo falso baja y React, GCP y RAG siguen rojos.
 
@@ -177,6 +177,12 @@ Tres tablas nuevas en el servicio con IA (Alembic `0007`), en vez de listas dent
 |---|---|
 | `services/ia/scripts/medir_calce.py` | Mide el rojo con lo que exporta la API (perfil, avisos y requisitos) en una carpeta fuera del repo; con `--fichas` usa también tus fichas y relaciones confirmadas. Dice si React, GCP y RAG siguen rojos |
 | `apps/escritorio/package.json` | Versión 0.2.5 |
+| `services/ia/src/ia/aplicacion/casos/avisos.py`, `entradas/servicio.py` | Al migrar, si hay calces guardados por una versión anterior (sin detalle por requisito), se rehacen con el código nuevo, sin llamar al modelo |
+
+**Instalación** (5-dic, 14:12): respaldo previo en `datos/privado/respaldos/app-mac-20261205-1349` (app 0.2.4, instancia y PostgreSQL). La 0.2.5 firmada con «Brecha local» migró la base (0007: tus 57 herramientas pasaron a fichas sin nivel) y rehízo el calce de 289 avisos al arrancar. Por MCP: 65 herramientas y `ver_mi_stack` con 705 marcas rojas entre todos los avisos analizados; las que más salen: React 92, Google Cloud Platform 39, RAG 32, Next.js 26 y MongoDB 22.
+
+**Problemas encontrados:** la primera build instalada no rehacía los calces: hasta cambiar algo en Mi stack, los avisos seguían con el calce de la 0.2.4 y la lista de rojos salía vacía. Al armar la app, macOS pide permiso para firmar con la llave «Brecha local» y, al instalar, para que la app lea sus claves del keychain.
+**Soluciones aplicadas:** el servicio con IA rehace los calces viejos al migrar (con prueba) y se volvió a armar e instalar. Los permisos del keychain son de Brecha y de su certificado; se pueden permitir siempre.
 
 **Medición** (5-dic, la misma exportación de tu base que en F1, sin escribir en ella; todavía sin tus fichas ni relaciones): 102 avisos; marcas rojas de 586 a 525 (−61, 10 %), 8 en ámbar (menos años) y calce medio de 53,0 a 57,0. Siguen rojas React 38, GCP 20 y RAG 14, como debe ser. La semilla de Wikidata no cambió ninguno de tus avisos: sus alias son variantes de nombres que tus avisos ya escriben igual. Lo que queda de rojo falso (Express 4, Cursor 4, Arquitectura hexagonal 4, Integraciones 4, Coding agéntico…) baja cuando cargues tus fichas y confirmes relaciones en Mi stack, o con la pasada en lote, que pide estimar el costo y tu sí antes (FS-D19).
 
