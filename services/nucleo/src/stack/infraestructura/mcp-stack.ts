@@ -48,7 +48,8 @@ export function registrarHerramientasDeStack(s: McpServer, casos: CasosDeStack):
       title: 'Ver mi stack',
       description:
         'Las fichas de la persona (nombre, tipo, años, nivel de uso, dominio y proyectos), sus años totales, las fichas sin nivel y sin dominio, ' +
-        'las relaciones propuestas por revisar, lo que se aplicó solo en los últimos 30 días y los términos que más salen en rojo ' +
+        'las relaciones propuestas por revisar, lo que se aplicó solo y los cambios de fichas hechos por una IA en los últimos 30 días ' +
+        '(cambiosRecientes), y los términos que más salen en rojo ' +
         'en los avisos sin relación todavía (candidatos para proponer_relacion).',
       inputSchema: {},
       annotations: { readOnlyHint: true, openWorldHint: false },

@@ -219,7 +219,7 @@ Tres tablas nuevas en el servicio con IA (Alembic `0007`), en vez de listas dent
 ### F8: Mi stack editable por MCP (FS-D25)
 **Estado**: ✅ Completado (misma rama `ficha-dominio` y mismo PR que F7, a pedido de Juan; de corrido, con pruebas entre fases)
 - F8.1 servicio con IA: historial `ia.cambio_ficha` (migración 0009), lote de fichas (todo o nada, un recálculo), lista de cambios y revertir por id o por lote. ✅
-- F8.2 núcleo y MCP: `crear_fichas`, `editar_fichas` (una o varias, parcial, también el dominio), `quitar_ficha`, `ver_cambios_de_stack` y `revertir_cambios_de_stack`, siempre con origen ia y motivo. Las instrucciones del servidor piden el sí de la persona y mostrarle la lista antes de tocar varias fichas. ✅
+- F8.2 núcleo y MCP: `crear_fichas`, `editar_fichas` (una o varias, parcial, también el dominio), `quitar_ficha`, `ver_cambios_de_stack` y `revertir_cambios_de_stack`, siempre con origen ia y motivo; `ver_mi_stack` suma `cambiosRecientes` (lo que una IA escribió en los últimos 30 días y sigue sin revertir). Las instrucciones del servidor piden el sí de la persona y mostrarle la lista antes de tocar varias fichas. ✅
 - F8.3 consola: «Cambios hechos por la IA» en Mi stack (últimos 30 días, agrupados por lote con su motivo y qué campo pasó de qué a qué), con Revertir por cambio o «Revertir los N» por lote; si la persona cambió la ficha después, avisa y no la pisa. ✅
 
 **Archivos modificados (F8.1)**:
@@ -293,6 +293,6 @@ Para confirmar uno por uno, no se cargan solos: Function calling, Tool use → T
 | FS-D22 | `ALIAS` y `CUBRE` siguen en el código como reglas base (origen «regla») y no se copian a la base: así una versión nueva los mejora sin migrar datos. Ajusta FS-D4 | Claude (5-dic, en F2) |
 | FS-D23 | La semilla de Wikidata se cura a mano (`EXCLUIDOS`) y vive como módulo de Python | Claude (5-dic, en F3) |
 | FS-D24 | Cada ficha tiene además un **dominio** opcional (básico, intermedio o avanzado) que escribe la persona a mano. Es informativo: no pesa en el calce y los pesos de FS-D15 siguen iguales. Complementa FS-D17: los tres niveles de uso se mantienen. La IA lo lee para preparar postulaciones, pero no lo escribe (FS-D7) | Juan (5-dic, vía la sesión «Brecha · revisión de Mi stack») |
-| FS-D25 | Ajusta FS-D7: una IA conectada por MCP **puede escribir** fichas (crear, editar, también en lote, y quitar), pero solo lo que la persona pidió o aprobó en la conversación. Cada cambio guarda origen, motivo (obligatorio si es de la IA) y cómo estaba antes, y se revierte desde Mi stack; revertir no pisa lo que la persona cambió después | Juan (5-dic, vía la sesión «Nuevo MCP Brecha: acciones del stack») + Claude (historial y conflictos) |
+| FS-D25 | Ajusta FS-D7: una IA conectada por MCP **puede escribir** fichas (crear, editar, también en lote, y quitar), pero solo lo que la persona pidió o aprobó en la conversación. Cada cambio guarda origen, motivo (obligatorio si es de la IA) y cómo estaba antes, y se revierte desde Mi stack; revertir no pisa lo que la persona cambió después | Juan (5-dic, vía la sesión «Nuevo MCP Brecha: acciones del stack»: «tu decisión pide tu sí, no prohíbe que la IA escriba») + Claude (historial y conflictos) |
 
 Juan dio «Continuar» al checkpoint del plan v2 el 5-dic: se arranca F1.

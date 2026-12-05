@@ -51,12 +51,14 @@ export class CasosDeStack {
 
   async verMiStack() {
     const desde = new Date(this.d.reloj.ahora().getTime() - DIAS_APLICADAS_SOLAS * 86_400_000);
-    const [stack, propuestas, solas, rojos] = await Promise.all([
+    const [stack, propuestas, solas, rojos, cambios] = await Promise.all([
       this.d.stack.stack(),
       this.d.stack.relaciones('propuesta'),
       this.d.stack.aplicadasSolas(desde),
       this.d.stack.terminosEnRojo(100),
+      this.d.stack.cambios('ia', MAXIMO_CAMBIOS),
     ]);
+    const recientes = cambios.filter((c) => Date.parse(c.creadoEn) >= desde.getTime());
     const libres = rojos.items.filter((t) => !t.propuestaPendiente && !t.descartada);
     return {
       anosTotales: stack.anosTotales,
@@ -78,6 +80,19 @@ export class CasosDeStack {
         items: propuestas.slice(0, MAXIMO_PROPUESTAS).map(relacion),
       },
       aplicadasSolas: solas.filter((r) => r.estado === 'confirmada').map(relacion),
+      // Lo que una IA escribió en las fichas y sigue sin revertir (FS-D25); el detalle, en ver_cambios_de_stack.
+      cambiosRecientes: {
+        total: recientes.length,
+        items: recientes.slice(0, 10).map((c) => ({
+          id: c.id,
+          accion: c.accion,
+          ficha: c.ficha,
+          campos: c.campos,
+          motivo: c.motivo,
+          lote: c.lote,
+          creadoEn: c.creadoEn,
+        })),
+      },
       terminosEnRojo: {
         total: rojos.total,
         sinRelacion: libres.slice(0, MAXIMO_ROJOS).map((t) => ({ termino: t.texto, avisos: t.avisosEnRojo })),

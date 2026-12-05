@@ -115,7 +115,21 @@ function servicio(sobre: Partial<ServicioDeStack> = {}) {
     },
     cambios: async (origen, limite) => {
       llamadas.push(['cambios', origen, limite]);
-      return [];
+      const c = {
+        accion: 'editar' as const,
+        origen: 'ia' as const,
+        ficha: 'Angular',
+        motivo: 'Lo pidió',
+        lote: 'L1',
+        campos: ['dominio'],
+        antes: null,
+        despues: null,
+        revertidoEn: null,
+      };
+      return [
+        { ...c, id: 2, creadoEn: '2026-12-04T10:00:00Z' },
+        { ...c, id: 1, creadoEn: '2026-10-01T10:00:00Z' },
+      ];
     },
     revertir: async (p) => {
       llamadas.push(['revertir', p]);
@@ -136,6 +150,11 @@ describe('CasosDeStack (F5)', () => {
     // El dominio es informativo (FS-D24): se lee tal cual y se listan las fichas sin él.
     expect(v.fichas.map((x) => x.dominio)).toEqual(['avanzado', null]);
     expect(v.sinDominio).toEqual(['Angular']);
+    // Los cambios de la IA de los últimos 30 días; el más viejo no.
+    expect(v.cambiosRecientes).toEqual({
+      total: 1,
+      items: [expect.objectContaining({ id: 2, ficha: 'Angular', campos: ['dominio'], lote: 'L1' })],
+    });
     expect(v.propuestasPorRevisar).toEqual({
       total: 1,
       items: [expect.objectContaining({ id: 5, avisos: 4 })],
@@ -271,6 +290,7 @@ describe('CasosDeStack: Mi stack editable (F8, FS-D25)', () => {
   it('ver cambios: por defecto los de la IA; revertir por ids o por lote', async () => {
     const f = servicio();
     const c = new CasosDeStack({ stack: f.s, reloj });
+    f.llamadas.length = 0;
     await c.verCambios(false);
     await c.verCambios(true);
     await c.revertirCambios({ ids: [3, 4] });
