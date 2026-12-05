@@ -24,7 +24,7 @@ def entorno():  # type: ignore[no-untyped-def]
     )
     motor = crear_motor(url)
     with motor.begin() as c:
-        c.execute(text("TRUNCATE ia.aviso, ia.perfil, ia.traza"))
+        c.execute(text("TRUNCATE ia.aviso, ia.perfil, ia.traza, ia.ficha, ia.relacion, ia.termino"))
     nucleo = NucleoFalso(
         [PostulacionConocida("p9", "Ficticia", "Backend", "otra", True, "https://ejemplo.test/x")]
     )

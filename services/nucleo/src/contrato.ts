@@ -12,6 +12,7 @@ async function main() {
       host: '127.0.0.1',
       consolaOrigen: 'http://localhost:4200',
       dir: '/tmp',
+      iaUrl: 'http://127.0.0.1:9',
     },
     { logger: false },
   );

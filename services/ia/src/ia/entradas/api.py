@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from openai import OpenAI
 from pydantic import BaseModel, Field
 
+from ia.aplicacion.casos.stack import contar_terminos, impacto, rojos
 from ia.aplicacion.puertos import (
     AvisoGuardado,
     ConsultaDeEstado,
@@ -22,14 +23,25 @@ from ia.aplicacion.puertos import (
 )
 from ia.dominio.arriendo import PropuestaDePropiedad
 from ia.dominio.aviso import Aviso, AvisoInvalido
-from ia.dominio.calce import Perfil
+from ia.dominio.calce import (
+    CERTEZA_PARA_APLICAR_SOLA,
+    NIVELES,
+    PESO_NIVEL,
+    PESO_PARECIDO,
+    Ficha,
+    Perfil,
+    Relacion,
+    clave_de_termino,
+)
 from ia.dominio.whatsapp import ChatInvalido, autores, leer_chat
 from ia.entradas.servicios import Servicios
 from ia.infraestructura.config import Config, cargar_config
 from ia.infraestructura.imap import LectorImap
 from ia.infraestructura.llavero import Llavero
+from ia.infraestructura.postgres.avisos import detalle_a_json
 from ia.infraestructura.postgres.correos import RepositorioPostgresDeCorreos
 from ia.infraestructura.postgres.motor import crear_motor
+from ia.infraestructura.postgres.stack import FichaRepetida
 from ia.infraestructura.verificador import VerificadorDeTokens
 
 HOSTS = {"127.0.0.1", "localhost"}
@@ -61,6 +73,43 @@ class Vinculo(BaseModel):
 class PerfilEntrada(BaseModel):
     herramientas: dict[str, float] = Field(max_length=200)
     anosTotales: float = Field(ge=0, le=60)
+
+
+class FichaEntrada(BaseModel):
+    nombre: str = Field(min_length=1, max_length=80)
+    anos: float = Field(ge=0, le=60)
+    tipo: Literal["herramienta", "practica"] = "herramienta"
+    nivel: Literal["produccion", "personal", "curso"] | None = None
+    proyectos: list[Annotated[str, Field(min_length=1, max_length=60, pattern=r"\S")]] = Field(
+        default_factory=list, max_length=20
+    )
+    descripcion: str = Field("", max_length=2000)
+
+
+class AnosTotalesEntrada(BaseModel):
+    anosTotales: float = Field(ge=0, le=60)
+
+
+class RelacionEntrada(BaseModel):
+    termino: str = Field(min_length=1, max_length=200)
+    ficha: str = Field(min_length=1, max_length=80)
+    tipo: Literal["mismo", "parecido", "cubre"]
+    # persona: la confirma quien la escribe. ia: una propuesta (Claude por MCP); se aplica sola solo un
+    # «mismo» con certeza 0,9 o más (FS-D7).
+    origen: Literal["persona", "ia"] = "persona"
+    certeza: float = Field(1.0, ge=0, le=1)
+    motivo: str | None = Field(None, max_length=300)
+
+
+class DecisionEntrada(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=200)
+    accion: Literal["confirmar", "descartar"]
+    tipo: Literal["mismo", "parecido", "cubre"] | None = None
+    motivo: str | None = Field(None, max_length=300)
+
+
+class ClasificarEntrada(BaseModel):
+    estimar: bool = True
 
 
 class PreguntaEntrada(BaseModel):
@@ -139,6 +188,35 @@ def _probar_openai(llave: str) -> str | None:
         return f"OpenAI no aceptó la llave ({type(e).__name__})"
 
 
+def vista_ficha(f: Ficha) -> dict[str, Any]:
+    return {
+        "id": f.id,
+        "nombre": f.nombre,
+        "anos": f.anos,
+        "tipo": f.tipo,
+        "nivel": f.nivel,
+        "proyectos": list(f.proyectos),
+        "descripcion": f.descripcion,
+        "deducida": f.deducida,
+    }
+
+
+def vista_relacion(r: Relacion, impacto: int | None = None) -> dict[str, Any]:
+    v: dict[str, Any] = {
+        "id": r.id,
+        "termino": r.termino,
+        "ficha": r.ficha,
+        "tipo": r.tipo,
+        "certeza": r.certeza,
+        "origen": r.origen,
+        "estado": r.estado,
+        "aplicadaSola": r.aplicada_sola,
+    }
+    if impacto is not None:
+        v["impacto"] = impacto
+    return v
+
+
 def vista_aviso(g: AvisoGuardado, detalle: bool = False) -> dict[str, Any]:
     a = g.aviso
     v: dict[str, Any] = {
@@ -160,10 +238,12 @@ def vista_aviso(g: AvisoGuardado, detalle: bool = False) -> dict[str, Any]:
         "postulacionId": g.postulacion_id,
     }
     if detalle:
+        v["detalle"] = [detalle_a_json(d) for d in g.calce.detalle] if g.calce else []
         v["texto"] = a.texto
         v["cumple"] = list(g.calce.cumple) if g.calce else []
         v["requisitos"] = [
-            {"nombre": r.nombre, "obligatorio": r.obligatorio, "anos": r.anos} for r in (g.requisitos or ())
+            {"nombre": r.nombre, "obligatorio": r.obligatorio, "anos": r.anos, "cita": r.cita}
+            for r in (g.requisitos or ())
         ]
     return v
 
@@ -417,6 +497,185 @@ def crear_app(
         s.perfiles.guardar(Perfil(herramientas, cuerpo.anosTotales))
         n = s.recalcular_calces()
         return {"herramientas": herramientas, "anosTotales": cuerpo.anosTotales, "recalculados": n}
+
+    # ── Mi stack: fichas, relaciones y diccionario (docs/diseno/ficha-skills.md) ──
+
+    def _no_encontrado(que: str) -> HTTPException:
+        return HTTPException(404, {"codigo": "NO_ENCONTRADO", "mensaje": f"No existe esa {que}"})
+
+    def _repetida(e: FichaRepetida) -> HTTPException:
+        return HTTPException(409, {"codigo": "FICHA_REPETIDA", "mensaje": f"Ya hay una ficha llamada {e}"})
+
+    def _ficha(cuerpo: FichaEntrada) -> Ficha:
+        proyectos = tuple(dict.fromkeys(p.strip() for p in cuerpo.proyectos if p.strip()))
+        return Ficha(
+            cuerpo.nombre.strip(),
+            cuerpo.anos,
+            cuerpo.tipo,
+            cuerpo.nivel,
+            proyectos,
+            cuerpo.descripcion.strip(),
+            deducida=False,  # la escribe o la confirma la persona
+        )
+
+    @app.get("/api/ia/stack")
+    def ver_stack(_: Annotated[str, Depends(con_token)]) -> dict[str, Any]:
+        s = srv()
+        fichas = s.stack.fichas()
+        return {
+            "anosTotales": s.stack.anos_totales(),
+            "fichas": [vista_ficha(f) for f in fichas],
+            "proyectos": sorted({p for f in fichas for p in f.proyectos}, key=str.lower),
+            "niveles": list(NIVELES),
+            "pesos": {
+                "nivel": {k or "sinNivel": v for k, v in PESO_NIVEL.items()},
+                "parecido": PESO_PARECIDO,
+            },
+            "certezaParaAplicarSola": CERTEZA_PARA_APLICAR_SOLA,
+        }
+
+    @app.put("/api/ia/stack/anos-totales")
+    def fijar_anos_totales(
+        cuerpo: AnosTotalesEntrada, _: Annotated[str, Depends(con_token)]
+    ) -> dict[str, Any]:
+        s = srv()
+        s.stack.fijar_anos_totales(cuerpo.anosTotales)
+        return {"anosTotales": cuerpo.anosTotales, "recalculados": s.recalcular_calces()}
+
+    @app.post("/api/ia/stack/fichas", status_code=201)
+    def crear_ficha(cuerpo: FichaEntrada, _: Annotated[str, Depends(con_token)]) -> dict[str, Any]:
+        s = srv()
+        try:
+            f = s.stack.crear_ficha(_ficha(cuerpo))
+        except FichaRepetida as e:
+            raise _repetida(e) from e
+        return {"ficha": vista_ficha(f), "recalculados": s.recalcular_calces()}
+
+    @app.put("/api/ia/stack/fichas/{id}")
+    def editar_ficha(id: int, cuerpo: FichaEntrada, _: Annotated[str, Depends(con_token)]) -> dict[str, Any]:
+        s = srv()
+        try:
+            f = s.stack.editar_ficha(id, _ficha(cuerpo))
+        except FichaRepetida as e:
+            raise _repetida(e) from e
+        if f is None:
+            raise _no_encontrado("ficha")
+        return {"ficha": vista_ficha(f), "recalculados": s.recalcular_calces()}
+
+    @app.delete("/api/ia/stack/fichas/{id}")
+    def borrar_ficha(id: int, _: Annotated[str, Depends(con_token)]) -> dict[str, Any]:
+        s = srv()
+        if not s.stack.borrar_ficha(id):
+            raise _no_encontrado("ficha")
+        return {"borrada": id, "recalculados": s.recalcular_calces()}
+
+    @app.get("/api/ia/stack/relaciones")
+    def listar_relaciones(
+        _: Annotated[str, Depends(con_token)],
+        estado: Literal["propuesta", "confirmada", "descartada"] | None = None,
+    ) -> dict[str, Any]:
+        s = srv()
+        rels = s.stack.relaciones(estado)
+        imp = impacto(rels, s.avisos.analizados())
+        items = [vista_relacion(r, imp.get(r.id or 0, 0)) for r in rels]
+        if estado == "propuesta":
+            items.sort(key=lambda x: (-x["impacto"], -x["certeza"]))
+        return {"items": items}
+
+    @app.post("/api/ia/stack/relaciones", status_code=201)
+    def crear_relacion(cuerpo: RelacionEntrada, _: Annotated[str, Depends(con_token)]) -> dict[str, Any]:
+        s = srv()
+        clave = clave_de_termino(cuerpo.termino)
+        if not clave:
+            raise HTTPException(400, {"codigo": "VALIDACION", "mensaje": "El término quedó vacío"})
+        if cuerpo.origen == "persona":
+            r = Relacion(clave, cuerpo.ficha, cuerpo.tipo, 1.0, "persona", "confirmada")
+        else:
+            sola = cuerpo.tipo == "mismo" and cuerpo.certeza >= CERTEZA_PARA_APLICAR_SOLA
+            previas = [x for x in s.stack.relaciones_de_termino(clave) if x.ficha == cuerpo.ficha]
+            if previas and previas[0].estado != "propuesta":
+                # La IA no pisa lo que la persona ya decidió (confirmada o descartada).
+                return {"relacion": vista_relacion(previas[0]), "recalculados": 0, "yaDecidida": True}
+            r = Relacion(
+                clave,
+                cuerpo.ficha,
+                cuerpo.tipo,
+                cuerpo.certeza,
+                "ia",
+                "confirmada" if sola else "propuesta",
+                aplicada_sola=sola,
+            )
+        g = s.stack.guardar_relacion(r, cuerpo.motivo)
+        if g is None:
+            raise _no_encontrado("ficha")
+        n = s.recalcular_calces() if g.estado == "confirmada" else 0
+        return {"relacion": vista_relacion(g), "recalculados": n}
+
+    @app.post("/api/ia/stack/relaciones/decidir")
+    def decidir_relaciones(cuerpo: DecisionEntrada, _: Annotated[str, Depends(con_token)]) -> dict[str, Any]:
+        s = srv()
+        estado = "confirmada" if cuerpo.accion == "confirmar" else "descartada"
+        hechas = [s.stack.decidir(i, estado, cuerpo.tipo, cuerpo.motivo) for i in cuerpo.ids]
+        items = [vista_relacion(r) for r in hechas if r is not None]
+        return {
+            "items": items,
+            "noEncontradas": len(cuerpo.ids) - len(items),
+            "recalculados": s.recalcular_calces(),
+        }
+
+    @app.get("/api/ia/stack/aplicadas-solas")
+    def aplicadas_solas(
+        _: Annotated[str, Depends(con_token)], desde: datetime | None = None
+    ) -> dict[str, Any]:
+        return {"items": [vista_relacion(r) for r in srv().stack.aplicadas_solas(desde)]}
+
+    @app.get("/api/ia/stack/terminos")
+    def terminos_en_rojo(
+        _: Annotated[str, Depends(con_token)], limite: Annotated[int, Query(ge=1, le=500)] = 100
+    ) -> dict[str, Any]:
+        """Lo que más sale en rojo en los avisos, con lo que ya se sabe de cada término."""
+        s = srv()
+        analizados = s.avisos.analizados()
+        en_rojo = rojos(analizados)
+        # El texto como lo escribió el aviso: lo registrado o, si aún no se registra, lo de los avisos.
+        textos = {**contar_terminos(analizados), **s.stack.terminos()}
+        estados: dict[str, set[str]] = {}
+        for r in s.stack.relaciones(None):
+            estados.setdefault(r.termino, set()).add(r.estado)
+        clasificados = s.stack.terminos_clasificados()
+        items = [
+            {
+                "termino": k,
+                "texto": textos.get(k, (k, 0))[0],
+                "avisosEnRojo": n,
+                "propuestaPendiente": "propuesta" in estados.get(k, ()),
+                "descartada": "descartada" in estados.get(k, ()),
+                "revisadoPorIa": k in clasificados,
+            }
+            for k, n in en_rojo.most_common(limite)
+        ]
+        return {"items": items, "total": len(en_rojo)}
+
+    @app.post("/api/ia/stack/clasificar")
+    def clasificar_terminos(
+        cuerpo: ClasificarEntrada, _: Annotated[str, Depends(con_token)]
+    ) -> dict[str, Any]:
+        """Con estimar (por defecto) dice cuántos términos y cuánto costaría; sin estimar, los clasifica."""
+        s = srv()
+        if not s.hay_modelo():
+            raise HTTPException(503, {"codigo": "IA_NO_DISPONIBLE", "mensaje": "Falta la llave de OpenAI"})
+        s.registrar_terminos()
+        r = s.clasificar_terminos(estimar=cuerpo.estimar)
+        return {
+            "estimado": r.estimado,
+            "terminos": r.terminos,
+            "estimadoUsd": r.estimado_usd,
+            "llamadas": r.llamadas,
+            "propuestas": r.propuestas,
+            "aplicadasSolas": [vista_relacion(a) for a in r.aplicadas_solas],
+            "costoUsd": r.costo_usd,
+            "error": r.error,
+        }
 
     @app.post("/api/ia/preguntas")
     def preguntar(cuerpo: PreguntaEntrada, _: Annotated[str, Depends(con_token)]) -> dict[str, Any]:

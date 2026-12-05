@@ -23,6 +23,8 @@ import {
 import type { CasosDePerfil } from '../../aplicacion/casos-de-perfil';
 import type { RevisionDePerfil } from '../../dominio/perfil-empleo';
 import { INSTRUCCIONES_PERFIL, registrarHerramientasDePerfil } from './mcp-perfil';
+import type { CasosDeStack } from '../../../stack/aplicacion/casos-de-stack';
+import { INSTRUCCIONES_STACK, registrarHerramientasDeStack } from '../../../stack/infraestructura/mcp-stack';
 
 const LIMITE_EXPORTAR = 50_000;
 const estado = z.enum(ESTADOS);
@@ -82,6 +84,7 @@ export function crearServidorMcp(
   arriendos?: CasosDeArriendos,
   perfil?: CasosDePerfil,
   fotos?: CasosDeFotos,
+  stack?: CasosDeStack,
 ): McpServer {
   const s = new McpServer(
     { name: 'brecha', version: '1.0.0' },
@@ -98,11 +101,13 @@ export function crearServidorMcp(
         'Antes de registrar, mira los pasos de la postulación (ver_postulacion o listar_pasos) para no duplicar. Para ubicar la postulación desde la página de un aviso usa listar_postulaciones con url. ' +
         'Cuando la persona diga que completó algo, márcalo con resolver_paso. Los pasos se registran aunque la postulación esté cerrada.' +
         (perfil ? ` ${INSTRUCCIONES_PERFIL}` : '') +
+        (stack ? ` ${INSTRUCCIONES_STACK}` : '') +
         (arriendos ? ` ${INSTRUCCIONES_ARRIENDOS}` : ''),
     },
   );
   if (arriendos) registrarHerramientasDeArriendos(s, arriendos, fotos);
   if (perfil) registrarHerramientasDePerfil(s, perfil, arriendos);
+  if (stack) registrarHerramientasDeStack(s, stack);
   const lectura = { readOnlyHint: true, openWorldHint: false };
 
   s.registerTool(

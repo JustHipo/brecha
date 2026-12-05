@@ -113,6 +113,9 @@ describe('servidor MCP por HTTP (F1-10c)', () => {
         'fijar_uf',
         'quitar_contacto_propiedad',
         'resolver_discrepancia_propiedad',
+        // Mi stack, en el servicio con IA (docs/diseno/ficha-skills.md F5).
+        'proponer_relacion',
+        'ver_mi_stack',
       ].sort(),
     );
     await c.close();

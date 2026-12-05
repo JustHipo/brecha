@@ -1,20 +1,45 @@
-import { ChangeDetectionStrategy, Component, effect, inject, input, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { HlmButton } from '@brecha/ui/button';
 import { firstValueFrom } from 'rxjs';
-import { Ia, type AvisoIaDetalle } from '../../nucleo/api/ia.service';
+import { Ia, type AvisoIaDetalle, type DetalleRequisito } from '../../nucleo/api/ia.service';
 import { Avisos } from '../../nucleo/avisos';
 import { ErrorDeApi } from '../../nucleo/errores/error-de-api';
 import { Formato } from '../../nucleo/idioma/idioma';
 import { EtiquetaPlataforma } from '../../compartido/piezas';
 import { AvisosStore } from './avisos.store';
+import { MiStackStore } from '../stack/mi-stack.store';
 import { CitaAviso, InsigniaCalce } from './piezas';
+import { FilaRequisito } from './requisito';
+
+/** Verde, ámbar y rojo (FS-D10): el color dice si lo tienes; el nivel va en una marca aparte. */
+const GRUPOS = [
+  { clave: 'cumples', estados: ['cumple'], clase: 'text-[#1D6638]' },
+  { clave: 'aMedias', estados: ['parecido', 'menos_anos'], clase: 'text-aviso-tinta' },
+  { clave: 'porCubrir', estados: ['falta'], clase: 'text-brecha' },
+] as const;
 
 /** Detalle de un aviso (`/avisos/:id`): requisitos, calce, brechas y el texto, con su cita. */
 @Component({
   selector: 'b-aviso',
-  imports: [RouterLink, TranslocoPipe, HlmButton, EtiquetaPlataforma, InsigniaCalce, CitaAviso],
+  imports: [
+    RouterLink,
+    TranslocoPipe,
+    HlmButton,
+    EtiquetaPlataforma,
+    InsigniaCalce,
+    CitaAviso,
+    FilaRequisito,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex flex-col gap-4 px-6 pt-[22px] pb-10' },
   template: `
@@ -65,6 +90,27 @@ import { CitaAviso, InsigniaCalce } from './piezas';
           </h2>
           @if (!a.analizado) {
             <p class="m-0 text-tinta-suave">{{ 'avisos.sinAnalizar' | transloco }}</p>
+          } @else if (a.detalle?.length) {
+            @for (g of grupos(); track g.clave) {
+              @if (g.items.length) {
+                <h3
+                  class="m-0 mt-1 text-[12.5px] font-bold tracking-wide uppercase"
+                  [class]="g.clase"
+                  [attr.data-grupo]="g.clave"
+                >
+                  {{ 'avisos.grupos.' + g.clave | transloco: { n: g.items.length } }}
+                </h3>
+                <div class="flex flex-col">
+                  @for (d of g.items; track d.requisito) {
+                    <b-requisito
+                      [detalle]="d"
+                      [fichas]="stack.nombresDeFichas()"
+                      (cambio)="recargar()"
+                    />
+                  }
+                </div>
+              }
+            }
           } @else {
             <ul class="m-0 flex list-none flex-col gap-1 p-0">
               @for (r of a.requisitos; track r.nombre) {
@@ -171,9 +217,28 @@ export class AvisoPagina {
   protected readonly aviso = signal<AvisoIaDetalle | null>(null);
   protected readonly error = signal<ErrorDeApi | null>(null);
   protected readonly siguiendo = signal(false);
+  protected readonly stack = inject(MiStackStore);
+
+  /** Primero lo que falta y lo obligatorio dentro de cada grupo. */
+  protected readonly grupos = computed(() => {
+    const detalle = this.aviso()?.detalle ?? [];
+    return GRUPOS.map((g) => ({
+      clave: g.clave,
+      clase: g.clase,
+      items: detalle
+        .filter((d) => (g.estados as readonly string[]).includes(d.estado))
+        .sort((x, y) => Number(y.obligatorio) - Number(x.obligatorio)) as DetalleRequisito[],
+    }));
+  });
 
   constructor() {
     effect(() => void this.cargar(this.id()));
+    void this.stack.cargarFichas();
+  }
+
+  /** Tras «Lo tengo con otro nombre»: el calce ya se recalculó en el servicio. */
+  protected recargar(): void {
+    void this.cargar(this.id());
   }
 
   private async cargar(id: string): Promise<void> {

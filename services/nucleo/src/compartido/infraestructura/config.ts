@@ -9,6 +9,8 @@ export interface Config {
   consolaOrigen: string;
   /** Carpeta de la instancia: tokens y configuración local. */
   dir: string;
+  /** Servicio con IA (Mi stack para el MCP, docs/diseno/ficha-skills.md F5). */
+  iaUrl: string;
 }
 
 const RAIZ = resolve(__dirname, '../../../../..');
@@ -28,5 +30,6 @@ export function cargarConfig(env: NodeJS.ProcessEnv = process.env): Config {
     host: '127.0.0.1',
     consolaOrigen: env.CONSOLA_ORIGEN ?? 'http://localhost:4200',
     dir: isAbsolute(dir) ? dir : resolve(RAIZ, dir),
+    iaUrl: env.IA_URL ?? `http://127.0.0.1:${env.IA_PUERTO ?? 4400}`,
   };
 }

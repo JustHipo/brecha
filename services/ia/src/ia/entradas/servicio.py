@@ -86,7 +86,25 @@ def migrar() -> int:
     # Empaquetado, `ia` ya va dentro del ejecutable: no se agrega nada a sys.path.
     cfg.set_main_option("prepend_sys_path", "" if esta_empaquetado() else _escapar(str(base / "src")))
     command.upgrade(cfg, "head")
+    _rehacer_calces_viejos()
     return 0
+
+
+def _rehacer_calces_viejos() -> None:
+    """Al actualizar, el calce se rehace con el código nuevo sin llamar al modelo (ficha-skills, F6)."""
+    from ia.aplicacion.casos.avisos import RecalcularCalces
+    from ia.infraestructura.postgres.avisos import RepositorioPostgresDeAvisos, RepositorioPostgresDePerfil
+    from ia.infraestructura.postgres.motor import crear_motor
+
+    motor = crear_motor(cargar_config().ia_database_url)
+    try:
+        n = RecalcularCalces(
+            RepositorioPostgresDeAvisos(motor), RepositorioPostgresDePerfil(motor)
+        ).si_hay_calces_viejos()
+    finally:
+        motor.dispose()
+    if n:
+        print(f"Calce rehecho con el código nuevo en {n} avisos")
 
 
 def api() -> int:

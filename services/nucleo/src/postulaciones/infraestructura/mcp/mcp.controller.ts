@@ -10,6 +10,7 @@ import { crearServidorMcp } from './servidor-mcp';
 import { CasosDeArriendos } from '../../../arriendos/aplicacion/casos';
 import { CasosDePerfil } from '../../aplicacion/casos-de-perfil';
 import { CasosDeFotos } from '../../../arriendos/aplicacion/fotos';
+import { CasosDeStack } from '../../../stack/aplicacion/casos-de-stack';
 
 /** MCP por HTTP dentro del núcleo (ADR 0018), en modo sin sesión: un servidor por pedido. */
 @ApiExcludeController()
@@ -23,6 +24,7 @@ export class McpController {
     @Inject(CasosDeArriendos) private readonly arriendos: CasosDeArriendos,
     @Inject(CasosDePerfil) private readonly perfil: CasosDePerfil,
     @Inject(CasosDeFotos) private readonly fotos: CasosDeFotos,
+    @Inject(CasosDeStack) private readonly stack: CasosDeStack,
   ) {}
 
   @Post()
@@ -34,6 +36,7 @@ export class McpController {
       this.arriendos,
       this.perfil,
       this.fotos,
+      this.stack,
     );
     const transporte = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
     res.on('close', () => {

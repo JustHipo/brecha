@@ -9,6 +9,7 @@ export type CodigoError =
   | 'TRANSICION_INVALIDA'
   | 'AVISO_CERRADO'
   | 'ESTADO_TERMINAL'
+  | 'IA_NO_DISPONIBLE'
   | 'ERROR_INTERNO';
 
 export abstract class ErrorDeDominio extends Error {

@@ -69,10 +69,13 @@ describe('arriendos por REST', () => {
       .expect(200);
     expect(u.body.canales.sort()).toEqual(['portalinmobiliario', 'yapo']);
 
+    // Una semana adelante: con una fecha fija, la prueba se rompe cuando esa fecha queda en el pasado.
+    const visita = new Date(Date.now() + 7 * 86_400_000);
+    visita.setUTCHours(15, 0, 0, 0);
     const m = await auth(http.post(`/api/v1/arriendos/propiedades/${p.id}/estado`))
-      .send({ a: 'visita_agendada', fechaVisita: '2026-12-01T15:00:00Z' })
+      .send({ a: 'visita_agendada', fechaVisita: visita.toISOString() })
       .expect(200);
-    expect(m.body).toMatchObject({ estado: 'visita_agendada', proximaVisita: '2026-12-01T15:00:00.000Z' });
+    expect(m.body).toMatchObject({ estado: 'visita_agendada', proximaVisita: visita.toISOString() });
     expect(m.body.cambios[0]).toMatchObject({ a: 'visita_agendada', origen: 'consola' });
     await auth(http.post(`/api/v1/arriendos/propiedades/${p.id}/estado`))
       .send({ a: 'arrendada' })

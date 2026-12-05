@@ -18,7 +18,7 @@ def motor():  # type: ignore[no-untyped-def]
     )
     m = crear_motor(url)
     with m.begin() as c:
-        c.execute(text("TRUNCATE ia.aviso, ia.perfil"))
+        c.execute(text("TRUNCATE ia.aviso, ia.perfil, ia.ficha, ia.relacion, ia.termino"))
     return m
 
 
@@ -98,4 +98,6 @@ def test_vinculo_y_perfil(motor) -> None:  # type: ignore[no-untyped-def]
     assert perfiles.perfil() is None
     perfiles.guardar(Perfil({"NestJS": 2}, 2))
     perfiles.guardar(Perfil({"NestJS": 3, "Python": 1}, 3))
-    assert perfiles.perfil() == Perfil({"NestJS": 3, "Python": 1}, 3)
+    p = perfiles.perfil()
+    assert p is not None and (p.herramientas, p.anos_totales) == ({"NestJS": 3, "Python": 1}, 3)
+    assert [f.nombre for f in p.fichas] == ["NestJS", "Python"]

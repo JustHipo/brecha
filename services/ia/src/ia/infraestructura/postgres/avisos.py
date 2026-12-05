@@ -11,7 +11,8 @@ from sqlalchemy.sql.elements import ColumnElement
 from ia.aplicacion.casos.avisos import url_normalizada
 from ia.aplicacion.puertos import AvisoGuardado, FiltrosDeAvisos
 from ia.dominio.aviso import Aviso
-from ia.dominio.calce import Calce, Perfil, Requisito
+from ia.dominio.calce import Calce, DetalleDeRequisito, Perfil, Requisito
+from ia.infraestructura.postgres.stack import RepositorioPostgresDeStack
 from ia.infraestructura.postgres.tablas import aviso as t
 from ia.infraestructura.postgres.tablas import perfil as tp
 
@@ -19,7 +20,43 @@ from ia.infraestructura.postgres.tablas import perfil as tp
 def _requisitos(crudo: Any) -> tuple[Requisito, ...] | None:
     if crudo is None:
         return None
-    return tuple(Requisito(r["nombre"], bool(r["obligatorio"]), r.get("anos")) for r in crudo)
+    return tuple(Requisito(r["nombre"], bool(r["obligatorio"]), r.get("anos"), r.get("cita")) for r in crudo)
+
+
+def detalle_a_json(d: DetalleDeRequisito) -> dict[str, Any]:
+    return {
+        "requisito": d.requisito,
+        "obligatorio": d.obligatorio,
+        "estado": d.estado,
+        "ficha": d.ficha,
+        "tipo": d.tipo,
+        "por": d.por,
+        "nivel": d.nivel,
+        "origen": d.origen,
+        "anosTiene": d.anos_tiene,
+        "anosPide": d.anos_pide,
+        "proyectos": list(d.proyectos),
+        "deducida": d.deducida,
+        "cita": d.cita,
+    }
+
+
+def detalle_de_json(x: dict[str, Any]) -> DetalleDeRequisito:
+    return DetalleDeRequisito(
+        x["requisito"],
+        bool(x["obligatorio"]),
+        x["estado"],
+        x.get("ficha"),
+        x.get("tipo"),
+        x.get("por"),
+        x.get("nivel"),
+        x.get("origen"),
+        x.get("anosTiene"),
+        x.get("anosPide"),
+        tuple(x.get("proyectos") or ()),
+        bool(x.get("deducida")),
+        x.get("cita"),
+    )
 
 
 def _de_fila(f: Row[Any], distancia: float | None = None) -> AvisoGuardado:
@@ -39,7 +76,16 @@ def _de_fila(f: Row[Any], distancia: float | None = None) -> AvisoGuardado:
         cierre=f.cierre,
         cita=f.cita,
     )
-    calce = Calce(f.calce, tuple(f.brechas or ()), tuple(f.cumple or ())) if f.calce is not None else None
+    calce = (
+        Calce(
+            f.calce,
+            tuple(f.brechas or ()),
+            tuple(f.cumple or ()),
+            tuple(detalle_de_json(x) for x in (f.detalle or ())),
+        )
+        if f.calce is not None
+        else None
+    )
     return AvisoGuardado(
         f.id, a, _requisitos(f.requisitos), calce, f.postulacion_id, distancia, f.vinculo_enviado
     )
@@ -47,8 +93,13 @@ def _de_fila(f: Row[Any], distancia: float | None = None) -> AvisoGuardado:
 
 def _calce(c: Calce | None) -> dict[str, Any]:
     if c is None:
-        return {"calce": None, "brechas": None, "cumple": None}
-    return {"calce": c.puntaje, "brechas": list(c.brechas), "cumple": list(c.cumple)}
+        return {"calce": None, "brechas": None, "cumple": None, "detalle": None}
+    return {
+        "calce": c.puntaje,
+        "brechas": list(c.brechas),
+        "cumple": list(c.cumple),
+        "detalle": [detalle_a_json(d) for d in c.detalle],
+    }
 
 
 _COLUMNAS = [c for c in t.c if c.name != "embedding"]
@@ -143,7 +194,10 @@ class RepositorioPostgresDeAvisos:
     def guardar_analisis(
         self, id: str, requisitos: list[Requisito], calce: Calce | None, modelo: str
     ) -> None:
-        crudo = [{"nombre": r.nombre, "obligatorio": r.obligatorio, "anos": r.anos} for r in requisitos]
+        crudo = [
+            {"nombre": r.nombre, "obligatorio": r.obligatorio, "anos": r.anos, "cita": r.cita}
+            for r in requisitos
+        ]
         with self.motor.begin() as c:
             c.execute(
                 update(t)
@@ -203,15 +257,28 @@ def _si(condicion: ColumnElement[bool], entonces: Any, si_no: Any) -> Any:
 
 
 class RepositorioPostgresDePerfil:
+    """El perfil del calce: años totales en `perfil` y, desde la ficha por skill, fichas y relaciones."""
+
     def __init__(self, motor: Engine) -> None:
         self.motor = motor
 
     def perfil(self) -> Perfil | None:
         with self.motor.connect() as c:
             f = c.execute(select(tp).where(tp.c.id == 1)).first()
-        return Perfil(dict(f.herramientas), f.anos_totales) if f else None
+        stack = RepositorioPostgresDeStack(self.motor)
+        fichas = tuple(stack.fichas())
+        if f is None and not fichas:
+            return None
+        return Perfil(
+            {x.nombre: x.anos for x in fichas},
+            f.anos_totales if f else 0,
+            fichas,
+            tuple(stack.relaciones("confirmada")),
+        )
 
     def guardar(self, p: Perfil) -> None:
+        """Reemplaza las herramientas y sus años (carga del CV y la tabla de antes). Las fichas que siguen
+        conservan nivel, proyectos, descripción y relaciones; las que no vienen se borran."""
         datos = {
             "herramientas": p.herramientas,
             "anos_totales": p.anos_totales,
@@ -220,3 +287,6 @@ class RepositorioPostgresDePerfil:
         q = insert(tp).values(id=1, **datos)
         with self.motor.begin() as c:
             c.execute(q.on_conflict_do_update(index_elements=["id"], set_=datos))
+        RepositorioPostgresDeStack(self.motor).reemplazar_anos(
+            p.herramientas, {f.nombre: f for f in p.fichas}
+        )

@@ -14,7 +14,11 @@ export interface AppDePrueba {
 
 /** Levanta el núcleo completo contra la base de pruebas, con una carpeta de instancia temporal. */
 export async function appDePrueba(
-  opciones: { antesDeIniciar?: (app: INestApplication) => void; obtenerImagenes?: ObtenedorDeImagenes } = {},
+  opciones: {
+    antesDeIniciar?: (app: INestApplication) => void;
+    obtenerImagenes?: ObtenedorDeImagenes;
+    iaUrl?: string;
+  } = {},
 ): Promise<AppDePrueba> {
   const url = process.env.DATABASE_URL_PRUEBAS;
   if (!url) throw new Error('Falta DATABASE_URL_PRUEBAS');
@@ -24,6 +28,8 @@ export async function appDePrueba(
     host: '127.0.0.1',
     consolaOrigen: 'http://localhost:4200',
     dir: mkdtempSync(join(tmpdir(), 'brecha-')),
+    // Sin servicio con IA en las pruebas: un puerto cerrado da IA_NO_DISPONIBLE salvo que la prueba lo simule.
+    iaUrl: opciones.iaUrl ?? 'http://127.0.0.1:9',
   };
   const app = await crearApp(config, {
     logger: false,

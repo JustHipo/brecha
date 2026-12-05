@@ -320,6 +320,14 @@ class RecalcularCalces:
             n += 1
         return n
 
+    def si_hay_calces_viejos(self) -> int:
+        """Tras actualizar Brecha: si algún calce guardado no trae el detalle por requisito (lo hizo una
+        versión anterior a la ficha por skill), se rehacen todos. Sin esto, el aviso y Mi stack los muestran
+        viejos hasta que la persona cambie algo de su stack (ficha-skills.md, F6). Devuelve cuántos rehízo."""
+        if any(g.calce is not None and not g.calce.detalle for g in self.repo.analizados()):
+            return self.ejecutar()
+        return 0
+
 
 @dataclass
 class ResumenDeVinculos:

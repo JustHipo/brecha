@@ -8,7 +8,7 @@ import openai
 from openai import OpenAI
 from pydantic import BaseModel, Field
 
-from ia.aplicacion.puertos import AvisoParaResponder, ErrorDeModelo, Uso
+from ia.aplicacion.puertos import AvisoParaResponder, ErrorDeModelo, PropuestaDeTermino, Uso
 from ia.dominio.arriendo import ClasificacionArriendo, PropuestaDePropiedad
 from ia.dominio.arriendo import ClasificacionInvalida as ClasificacionInvalidaArriendo
 from ia.dominio.aviso import Aviso
@@ -140,11 +140,33 @@ PROMPT_AVISO = """Extraes los requisitos de un aviso de empleo para Brecha. Resp
 - requisitos: cada herramienta, lenguaje, framework, plataforma o práctica técnica que pide el aviso
   (por ejemplo «Python», «NestJS», «PostgreSQL», «Docker», «AWS», «CI/CD», «inglés»).
   Usa el nombre corto y conocido, sin versiones. No incluyas habilidades blandas ni títulos universitarios.
+  Si el aviso acepta una u otra («React o Angular», «AWS o GCP»), escríbelas en un solo requisito
+  separadas por « o ». Si pide las dos, van como requisitos separados.
+- cita: la frase corta del aviso de donde sale el requisito, copiada tal cual (máximo 160 caracteres).
 - obligatorio: true si el aviso lo exige; false si dice deseable, «plus», «valorable»,
   «nice to have» u opcional.
 - anos: años de experiencia que pide para ESA herramienta, solo si lo dice; si no, null.
 - anos_totales: años de experiencia general que pide el aviso, o null.
 No inventes requisitos que el aviso no menciona. Máximo 25.
+"""
+
+PROMPT_TERMINOS = """Ayudas a Brecha a entender los nombres de herramientas que piden los avisos de empleo.
+Recibes las fichas de la persona (herramientas y prácticas que conoce) y una lista de términos de avisos
+que Brecha no supo unir con ninguna ficha. Para cada término decide si corresponde a una ficha:
+- mismo: es otro nombre de exactamente lo mismo («Function calling» y «Tool calling», «Code review» y
+  «Revisión de código», «Amazon ECS» y «AWS (ECS)»).
+- cubre: la ficha incluye o implica el término; tenerla cumple lo que pide el aviso (PostgreSQL cubre
+  SQL; NestJS cubre Node.js).
+- parecido: es otra herramienta distinta pero similar, una alternativa que sirve de base pero no es lo
+  mismo (Express y Fastify; Jest y Vitest; Cursor y Claude Code).
+- ninguna: no se parece a ninguna ficha. Es la respuesta más común: úsala sin miedo.
+Reglas:
+- ficha: el nombre EXACTO de una de las fichas, o null si es ninguna.
+- certeza: de 0 a 1, qué tan seguro estás de la relación (no de la experiencia de la persona).
+  Usa 0,9 o más solo si es inequívoco.
+- No supongas experiencia: solo relacionas nombres. React y Vue NO son lo mismo; Azure y AWS tampoco.
+- motivo: una frase corta en español.
+Devuelve un elemento por cada término recibido, con el término escrito igual que lo recibiste.
 """
 
 PROMPT_PREGUNTA = """Respondes preguntas sobre los avisos de empleo que la persona guardó en Brecha.
@@ -161,6 +183,19 @@ class _Requisito(BaseModel):
     nombre: str = Field(max_length=80)
     obligatorio: bool
     anos: int | None = Field(ge=0, le=30)
+    cita: str | None = Field(max_length=200)
+
+
+class _Termino(BaseModel):
+    termino: str = Field(max_length=200)
+    ficha: str | None = Field(max_length=80)
+    tipo: Literal["mismo", "cubre", "parecido", "ninguna"]
+    certeza: float = Field(ge=0, le=1)
+    motivo: str = Field(max_length=200)
+
+
+class _Terminos(BaseModel):
+    terminos: list[_Termino] = Field(max_length=80)
 
 
 class _Analisis(BaseModel):
@@ -279,7 +314,31 @@ class ModeloOpenAI:
         )
         salida, uso = self._parse(PROMPT_AVISO, mensaje, _Analisis)
         return [
-            Requisito(r.nombre.strip(), r.obligatorio, r.anos) for r in salida.requisitos if r.nombre.strip()
+            Requisito(r.nombre.strip(), r.obligatorio, r.anos, (r.cita or "").strip()[:200] or None)
+            for r in salida.requisitos
+            if r.nombre.strip()
+        ], uso
+
+    def clasificar_terminos(
+        self, terminos: list[str], fichas: list[tuple[str, str]]
+    ) -> tuple[list[PropuestaDeTermino], Uso]:
+        lineas = [f"- {n}: {d}" if d else f"- {n}" for n, d in fichas]
+        mensaje = (
+            "Fichas de la persona:\n"
+            + "\n".join(lineas)
+            + "\n\nTérminos:\n"
+            + "\n".join(f"- {t}" for t in terminos)
+        )
+        salida, uso = self._parse(PROMPT_TERMINOS, mensaje, _Terminos)
+        return [
+            PropuestaDeTermino(
+                t.termino.strip(),
+                t.ficha.strip() if t.ficha and t.tipo != "ninguna" else None,
+                t.tipo if t.tipo != "ninguna" else None,
+                t.certeza,
+                t.motivo.strip(),
+            )
+            for t in salida.terminos
         ], uso
 
     def embeber(self, textos: list[str]) -> tuple[list[list[float]], Uso]:

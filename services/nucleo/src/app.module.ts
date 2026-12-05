@@ -56,6 +56,8 @@ import type { ObtenedorDeImagenes } from './arriendos/aplicacion/puertos';
 import { AlmacenDeFotosEnDisco } from './arriendos/infraestructura/almacen-de-fotos';
 import { ObtenedorSeguro } from './arriendos/infraestructura/obtener-imagenes';
 import { avisoDeFotos, PrismaFotos } from './arriendos/infraestructura/prisma-fotos';
+import { CasosDeStack } from './stack/aplicacion/casos-de-stack';
+import { StackPorHttp } from './stack/infraestructura/stack-http';
 
 @Injectable()
 class CicloDeVida implements OnApplicationBootstrap, OnApplicationShutdown {
@@ -215,6 +217,16 @@ export class AppModule {
               ids,
             }),
           inject: [PRISMA, RELOJ, IDS, FLUJO, CasosDeFotos],
+        },
+        {
+          // Mi stack vive en el servicio con IA; el núcleo lo lee y propone con su token de servicio (F5).
+          provide: CasosDeStack,
+          useFactory: (acceso: AccesoService, reloj: Reloj) =>
+            new CasosDeStack({
+              stack: new StackPorHttp(config.iaUrl, () => acceso.tokens.fijo('servicio')),
+              reloj,
+            }),
+          inject: [AccesoService, RELOJ],
         },
         { provide: APP_GUARD, useClass: AccesoGuard },
         CicloDeVida,
