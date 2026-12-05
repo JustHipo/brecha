@@ -90,6 +90,47 @@ describe('MiStackStore', () => {
           total: 1,
         }),
       ),
+      cambiosDeFichas: vi.fn(() =>
+        of({
+          items: [
+            {
+              id: 9,
+              accion: 'editar',
+              origen: 'ia',
+              ficha: 'NestJS',
+              fichaId: 1,
+              motivo: 'Lo pidió la persona',
+              lote: 'L1',
+              campos: ['dominio'],
+              antes: { dominio: null },
+              despues: { dominio: 'avanzado' },
+              creadoEn: new Date().toISOString(),
+              revertidoEn: null,
+            },
+            {
+              id: 2,
+              accion: 'crear',
+              origen: 'ia',
+              ficha: 'Vieja',
+              fichaId: 7,
+              motivo: 'x',
+              lote: null,
+              campos: [],
+              antes: null,
+              despues: {},
+              creadoEn: '2020-01-01T00:00:00Z',
+              revertidoEn: null,
+            },
+          ],
+        }),
+      ),
+      revertirCambios: vi.fn(() =>
+        of({
+          revertidos: [9],
+          conflictos: [{ id: 8, ficha: 'Angular', mensaje: 'cambió' }],
+          recalculados: 2,
+        }),
+      ),
       crearRelacion: vi.fn(() => of({ relacion: rel(6), recalculados: 7 })),
       decidirRelaciones: vi.fn(() => of({ items: [], noEncontradas: 0, recalculados: 3 })),
       clasificarTerminos: vi.fn((estimar: boolean) =>
@@ -117,6 +158,17 @@ describe('MiStackStore', () => {
     expect(store.aplicadasSolas().map((r) => r.id)).toEqual([4]);
     expect(store.terminos()[0]?.texto).toBe('React');
     expect(ia['aplicadasSolas']).toHaveBeenCalledWith(expect.stringMatching(/^\d{4}-\d\d-\d\dT/));
+    // Los cambios que hizo una IA por MCP, para revisarlos y revertirlos (FS-D25).
+    expect(ia['cambiosDeFichas']).toHaveBeenCalledWith('ia');
+    expect(store.cambiosIa().map((c) => c.id)).toEqual([9]);
+  });
+
+  it('revertir devuelve lo revertido y los conflictos, y recarga', async () => {
+    const r = await store.revertirCambios({ lote: 'L1' });
+    expect(r.ok && r.valor.revertidos).toEqual([9]);
+    expect(r.ok && r.valor.conflictos[0]?.ficha).toBe('Angular');
+    expect(ia['revertirCambios']).toHaveBeenCalledWith({ lote: 'L1' });
+    expect(ia['miStack']).toHaveBeenCalled();
   });
 
   it('lo que relaciona la persona va confirmado y devuelve los recalculados', async () => {

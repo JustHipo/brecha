@@ -1367,6 +1367,31 @@
       "guardar": "Guardar",
       "hecho": "«{{termino}}» ahora cuenta con {{ficha}}: {{n}} avisos recalcularon su calce",
       "sinFichas": "Primero agrega tus fichas en"
+    },
+    "cambios": {
+      "titulo": "Cambios hechos por la IA",
+      "texto": "Lo que una IA conectada por MCP cambió en tus fichas, con lo que le pediste o aprobaste. Últimos {{dias}} días. Si algo no corresponde, revértelo: si cambiaste la ficha después, eso no se pisa.",
+      "motivo": "motivo: {{motivo}}",
+      "revertirLote": "Revertir los {{n}}",
+      "revertirDe": "Revertir: {{accion}} {{ficha}}",
+      "revertidos": "{{k}} cambios revertidos: {{n}} avisos recalcularon su calce",
+      "conflictos": "No se revirtió lo de {{fichas}}: cambiaste la ficha después. Revísala a mano.",
+      "vacio": "—",
+      "a": "pasó a",
+      "acciones": {
+        "crear": "Creó",
+        "editar": "Editó",
+        "quitar": "Quitó"
+      },
+      "campos": {
+        "nombre": "nombre",
+        "anos": "años",
+        "tipo": "tipo",
+        "nivel": "nivel",
+        "dominio": "dominio",
+        "proyectos": "proyectos",
+        "descripcion": "descripción"
+      }
     }
   }
 }

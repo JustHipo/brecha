@@ -7,10 +7,11 @@ import {
   input,
   signal,
 } from '@angular/core';
-import { TranslocoPipe } from '@jsverse/transloco';
+import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { HlmButton } from '@brecha/ui/button';
 import { HlmInput } from '@brecha/ui/input';
 import type {
+  CambioFicha,
   Clasificacion,
   Ficha,
   FichaEntrada,
@@ -583,6 +584,87 @@ const VACIO: Borrador = {
         </section>
       }
 
+      <!-- Cambios hechos por la IA (FS-D25) -->
+      @if (gruposDeCambios().length) {
+        <section [class]="tarjeta" aria-labelledby="ms-cambios" data-cambios-ia>
+          <div>
+            <h2 id="ms-cambios" class="m-0 text-lg font-extrabold">
+              {{ 'miStack.cambios.titulo' | transloco }}
+            </h2>
+            <p class="m-0 text-tinta-suave">
+              {{ 'miStack.cambios.texto' | transloco: { dias: diasSolas } }}
+            </p>
+          </div>
+          @for (g of gruposDeCambios(); track g.clave) {
+            <div class="flex flex-col border-t border-linea pt-2" [attr.data-lote]="g.lote">
+              <div class="flex flex-wrap items-center gap-2">
+                <p class="m-0 flex-1 text-[12.5px] text-tinta-suave">
+                  {{ formato.fechaHora(g.creadoEn) }}
+                  @if (g.motivo) {
+                    · {{ 'miStack.cambios.motivo' | transloco: { motivo: g.motivo } }}
+                  }
+                </p>
+                @if (g.lote && g.cambios.length > 1) {
+                  <button
+                    hlmBtn
+                    variant="outline"
+                    size="sm"
+                    type="button"
+                    [disabled]="revirtiendo()"
+                    (click)="revertir({ lote: g.lote })"
+                  >
+                    {{ 'miStack.cambios.revertirLote' | transloco: { n: g.cambios.length } }}
+                  </button>
+                }
+              </div>
+              <ul class="m-0 flex list-none flex-col p-0">
+                @for (c of g.cambios; track c.id) {
+                  <li class="flex flex-wrap items-center gap-2 py-1.5" [attr.data-cambio]="c.ficha">
+                    <span class="flex-1">
+                      <span class="etiqueta text-tinta-suave">{{
+                        'miStack.cambios.acciones.' + c.accion | transloco
+                      }}</span>
+                      {{ ' ' }}<span class="font-semibold">{{ c.ficha }}</span>
+                      @for (campo of c.campos; track campo) {
+                        {{ ' '
+                        }}<span
+                          class="ml-2 text-[12.5px] text-tinta-suave"
+                          [attr.data-campo]="campo"
+                        >
+                          {{ 'miStack.cambios.campos.' + campo | transloco }}:
+                          {{ valorDe(campo, c.antes?.[campo]) }}
+                          <span aria-hidden="true"> → </span>
+                          <span class="solo-lector"> {{ 'miStack.cambios.a' | transloco }} </span>
+                          <span class="text-tinta">{{ valorDe(campo, c.despues?.[campo]) }}</span>
+                        </span>
+                      }
+                    </span>
+                    <button
+                      hlmBtn
+                      variant="ghost"
+                      size="sm"
+                      type="button"
+                      [disabled]="revirtiendo()"
+                      [attr.aria-label]="
+                        'miStack.cambios.revertirDe'
+                          | transloco
+                            : {
+                                accion: ('miStack.cambios.acciones.' + c.accion | transloco),
+                                ficha: c.ficha,
+                              }
+                      "
+                      (click)="revertir({ ids: [c.id] })"
+                    >
+                      {{ 'miStack.revertir' | transloco }}
+                    </button>
+                  </li>
+                }
+              </ul>
+            </div>
+          }
+        </section>
+      }
+
       <!-- Lo que más sale en rojo -->
       <section [class]="tarjeta" aria-labelledby="ms-rojo" data-terminos>
         <div class="flex flex-wrap items-end gap-3">
@@ -733,6 +815,7 @@ export class MiStackPagina {
   protected readonly store = inject(MiStackStore);
   protected readonly formato = inject(Formato);
   private readonly avisos = inject(Avisos);
+  private readonly t = inject(TranslocoService);
   protected readonly tarjeta = TARJETA;
   protected readonly select = SELECT;
   protected readonly niveles = NIVELES;
@@ -748,6 +831,7 @@ export class MiStackPagina {
   protected readonly marcadas = signal<ReadonlySet<number>>(new Set());
   private readonly tipos = signal<ReadonlyMap<number, TipoRelacion>>(new Map());
   protected readonly decidiendo = signal(false);
+  protected readonly revirtiendo = signal(false);
   protected readonly abierto = signal<string | null>(null);
   protected readonly estimado = signal<Clasificacion | null>(null);
   protected readonly estimando = signal(false);
@@ -975,6 +1059,56 @@ export class MiStackPagina {
         n: r.valor,
       });
     } else this.avisos.error(r.error);
+  }
+
+  // Cambios hechos por la IA (FS-D25)
+
+  /** Los cambios de un mismo lote van juntos, con su motivo y la hora del primero. */
+  protected readonly gruposDeCambios = computed(() => {
+    const grupos: {
+      clave: string;
+      lote: string | null;
+      motivo: string | null;
+      creadoEn: string;
+      cambios: CambioFicha[];
+    }[] = [];
+    for (const c of this.store.cambiosIa()) {
+      const clave = c.lote ?? `c${c.id}`;
+      const g = grupos.find((x) => x.clave === clave);
+      if (g) g.cambios.push(c);
+      else
+        grupos.push({ clave, lote: c.lote, motivo: c.motivo, creadoEn: c.creadoEn, cambios: [c] });
+    }
+    return grupos;
+  });
+
+  protected valorDe(campo: string, v: unknown): string {
+    if (v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length))
+      return this.t.translate('miStack.cambios.vacio');
+    if (campo === 'nivel') return this.t.translate(`miStack.niveles.${String(v)}`);
+    if (campo === 'dominio') return this.t.translate(`miStack.dominios.${String(v)}`);
+    if (campo === 'anos' && typeof v === 'number') return this.formato.numero(v);
+    if (Array.isArray(v)) return v.join(', ');
+    return String(v);
+  }
+
+  protected async revertir(p: { ids: number[] } | { lote: string }): Promise<void> {
+    this.revirtiendo.set(true);
+    const r = await this.store.revertirCambios(p);
+    this.revirtiendo.set(false);
+    if (!r.ok) {
+      this.avisos.error(r.error);
+      return;
+    }
+    if (r.valor.revertidos.length)
+      this.avisos.exito('miStack.cambios.revertidos', {
+        k: r.valor.revertidos.length,
+        n: r.valor.recalculados,
+      });
+    if (r.valor.conflictos.length)
+      this.avisos.aviso('miStack.cambios.conflictos', {
+        fichas: [...new Set(r.valor.conflictos.map((c) => c.ficha))].join(', '),
+      });
   }
 
   // Clasificar con IA (FS-D19: primero el estimado, después el sí)

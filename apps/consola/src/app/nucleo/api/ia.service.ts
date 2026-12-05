@@ -195,6 +195,29 @@ export interface ConRecalculo {
   recalculados: number;
 }
 
+/** Un cambio en una ficha, con quién lo hizo y cómo estaba antes (ficha-skills.md, F8; FS-D25). */
+export interface CambioFicha {
+  id: number;
+  accion: 'crear' | 'editar' | 'quitar';
+  origen: 'persona' | 'ia';
+  ficha: string;
+  fichaId: number | null;
+  motivo: string | null;
+  lote: string | null;
+  /** Solo en una edición: los campos que cambiaron. */
+  campos: string[];
+  antes: Record<string, unknown> | null;
+  despues: Record<string, unknown> | null;
+  creadoEn: string;
+  revertidoEn: string | null;
+}
+
+export interface Revertidos extends ConRecalculo {
+  revertidos: number[];
+  /** Cambios que no se deshicieron porque la ficha se tocó después. */
+  conflictos: { id: number; ficha: string; mensaje: string }[];
+}
+
 export interface ConteoAvisos {
   total: number;
   analizados: number;
@@ -323,6 +346,14 @@ export class Ia {
     return this.http.get<{ items: RelacionStack[] }>(`${BASE_IA}/stack/aplicadas-solas`, {
       params,
     });
+  }
+  cambiosDeFichas(origen: 'persona' | 'ia' = 'ia', limite = 50) {
+    return this.http.get<{ items: CambioFicha[] }>(`${BASE_IA}/stack/cambios`, {
+      params: new HttpParams().set('origen', origen).set('limite', limite),
+    });
+  }
+  revertirCambios(p: { ids: number[] } | { lote: string }) {
+    return this.http.post<Revertidos>(`${BASE_IA}/stack/cambios/revertir`, p);
   }
   terminosEnRojo(limite = 30) {
     return this.http.get<{ items: TerminoEnRojo[]; total: number }>(`${BASE_IA}/stack/terminos`, {

@@ -187,7 +187,7 @@ Tres tablas nuevas en el servicio con IA (Alembic `0007`), en vez de listas dent
 **Medición** (5-dic, la misma exportación de tu base que en F1, sin escribir en ella; todavía sin tus fichas ni relaciones): 102 avisos; marcas rojas de 586 a 525 (−61, 10 %), 8 en ámbar (menos años) y calce medio de 53,0 a 57,0. Siguen rojas React 38, GCP 20 y RAG 14, como debe ser. La semilla de Wikidata no cambió ninguno de tus avisos: sus alias son variantes de nombres que tus avisos ya escriben igual. Lo que queda de rojo falso (Express 4, Cursor 4, Arquitectura hexagonal 4, Integraciones 4, Coding agéntico…) baja cuando cargues tus fichas y confirmes relaciones en Mi stack, o con la pasada en lote, que pide estimar el costo y tu sí antes (FS-D19).
 
 ### F7: Dominio de cada ficha (FS-D24)
-**Estado**: 🔄 En progreso (rama `ficha-dominio` desde `main`, con checkpoint de Juan por fase)
+**Estado**: ✅ Completado (rama `ficha-dominio` desde `main`, con checkpoint de Juan por fase)
 - F7.1 servicio con IA: columna `dominio` (migración 0008), API de fichas (crear y editar, validado), `dominios` en `GET /api/ia/stack` y el dominio en el detalle del aviso. ✅
 - F7.2 consola: selector en la ficha de Mi stack (con columna «Dominio» en la tabla) y el dominio junto a la marca de nivel en el aviso. «Usar sugerido» y editar no lo borran. ✅
 - F7.3 MCP: `ver_mi_stack` con el dominio de cada ficha y la lista `sinDominio`; las instrucciones explican que es informativo. ✅
@@ -217,10 +217,10 @@ Tres tablas nuevas en el servicio con IA (Alembic `0007`), en vez de listas dent
 | `services/nucleo/src/stack/aplicacion/casos-de-stack.spec.ts`, `infraestructura/mcp-stack.spec.ts` | Pruebas del dominio y de `sinDominio`, también por MCP |
 
 ### F8: Mi stack editable por MCP (FS-D25)
-**Estado**: 🔄 En progreso (misma rama `ficha-dominio` y mismo PR que F7, a pedido de Juan; de corrido, con pruebas entre fases)
+**Estado**: ✅ Completado (misma rama `ficha-dominio` y mismo PR que F7, a pedido de Juan; de corrido, con pruebas entre fases)
 - F8.1 servicio con IA: historial `ia.cambio_ficha` (migración 0009), lote de fichas (todo o nada, un recálculo), lista de cambios y revertir por id o por lote. ✅
 - F8.2 núcleo y MCP: `crear_fichas`, `editar_fichas` (una o varias, parcial, también el dominio), `quitar_ficha`, `ver_cambios_de_stack` y `revertir_cambios_de_stack`, siempre con origen ia y motivo. Las instrucciones del servidor piden el sí de la persona y mostrarle la lista antes de tocar varias fichas. ✅
-- F8.3 consola: «Cambios hechos por la IA» en Mi stack, con Revertir por cambio o por lote.
+- F8.3 consola: «Cambios hechos por la IA» en Mi stack (últimos 30 días, agrupados por lote con su motivo y qué campo pasó de qué a qué), con Revertir por cambio o «Revertir los N» por lote; si la persona cambió la ficha después, avisa y no la pisa. ✅
 
 **Archivos modificados (F8.1)**:
 | Archivo | Cambio |
@@ -239,6 +239,16 @@ Tres tablas nuevas en el servicio con IA (Alembic `0007`), en vez de listas dent
 | `services/nucleo/src/stack/**/*.spec.ts`, `postulaciones/infraestructura/mcp/mcp.spec.ts` | Casos, MCP contra un servicio simulado y la lista de herramientas (70) |
 
 **Prueba real** (Brecha de prueba: núcleo 4310 e IA 4410 sobre la base de pruebas, 4 avisos y 6 fichas ficticias): 70 herramientas. Por MCP, sin motivo se rechaza; un lote de dominios editó 3 fichas y dejó Python en «sin cambios», sin mover ningún calce; crear con un nombre repetido dio `YA_EXISTE` sin crear nada; «Go» se creó; una ficha inexistente devolvió la lista; quitar Fastify se llevó su relación. La persona cambió Angular desde la consola y, al revertir el lote, NestJS y PostgreSQL volvieron y Angular quedó en conflicto, sin pisarse; revertir la baja devolvió Fastify con su relación «express». 16 de 16 comprobaciones.
+
+**Archivos modificados (F8.3)**:
+| Archivo | Cambio |
+|---|---|
+| `apps/consola/src/app/nucleo/api/ia.service.ts` | `CambioFicha`, `Revertidos`; `cambiosDeFichas` y `revertirCambios` |
+| `apps/consola/src/app/funciones/stack/mi-stack.store.ts`, `mi-stack.ts` | Carga los cambios de la IA de los últimos 30 días; sección por lote con Revertir y avisos de lo revertido y de los conflictos |
+| `apps/consola/public/i18n/es.json`, `en.json` | Textos `miStack.cambios.*` |
+| `apps/consola/src/app/funciones/stack/mi-stack.store.spec.ts`, `e2e/mi-stack.spec.ts` | Carga, filtro de días y revertir; e2e con lote de dos, revertir uno por uno y axe |
+
+**Validación en la consola** (Brecha de prueba, 4210): la IA editó por MCP 3 fichas con su motivo; Mi stack las mostró como un lote («dominio: — → Avanzado», «proyectos: Proyecto propio → Proyecto propio, Brecha»), «Revertir los 3» las dejó como estaban («3 cambios revertidos: 4 avisos recalcularon su calce»), y revertir la edición de Angular, que la persona había cambiado después, avisó del conflicto sin pisarla. Las pruebas encontraron dos textos pegados para lector de pantalla («pasó aAvanzado», «CREÓGo»), ya corregidos.
 
 Cada fase cierra con checkpoint. Rama `ficha-skills` desde `main`, PR hacia `main`; merge solo con CI verde y tu sí (P-BRECHA-GIT).
 

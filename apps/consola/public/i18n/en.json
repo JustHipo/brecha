@@ -1367,6 +1367,31 @@
       "guardar": "Save",
       "hecho": "“{{termino}}” now counts with {{ficha}}: {{n}} ads recomputed their match",
       "sinFichas": "First add your cards in"
+    },
+    "cambios": {
+      "titulo": "Changes made by the AI",
+      "texto": "What an AI connected over MCP changed in your skill cards, based on what you asked for or approved. Last {{dias}} days. If something is wrong, revert it: anything you changed afterwards is kept.",
+      "motivo": "reason: {{motivo}}",
+      "revertirLote": "Revert all {{n}}",
+      "revertirDe": "Revert: {{accion}} {{ficha}}",
+      "revertidos": "{{k}} changes reverted: {{n}} postings recalculated their match",
+      "conflictos": "{{fichas}} was not reverted: you changed the card afterwards. Check it by hand.",
+      "vacio": "—",
+      "a": "changed to",
+      "acciones": {
+        "crear": "Created",
+        "editar": "Edited",
+        "quitar": "Removed"
+      },
+      "campos": {
+        "nombre": "name",
+        "anos": "years",
+        "tipo": "type",
+        "nivel": "level",
+        "dominio": "proficiency",
+        "proyectos": "projects",
+        "descripcion": "description"
+      }
     }
   }
 }
