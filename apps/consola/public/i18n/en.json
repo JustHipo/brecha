@@ -559,6 +559,7 @@
     },
     "con": "with",
     "anosTienes": "you have {{n}}",
+    "dominio": "proficiency {{dominio}}",
     "agregarEvidencia": "add evidence",
     "agregarEvidenciaDe": "Add evidence to {{ficha}}",
     "loTengoDe": "I have it under another name: {{requisito}}"
@@ -1255,6 +1256,7 @@
     "resumen": "Your cards, what the AI suggests and what shows up red the most. Nothing changes your experience without your yes.",
     "ficha": "Card",
     "nivel": "Level",
+    "dominio": "Proficiency",
     "proyectos": "Projects",
     "nombre": "Name",
     "tipo": "Type",
@@ -1263,6 +1265,8 @@
     "proyectosConocidos": "Your projects:",
     "sumarProyecto": "Add project {{proyecto}}",
     "sinNivel": "No level",
+    "sinDominio": "Not set",
+    "dominioAyuda": "Proficiency: how well you know it (basic, intermediate or advanced). You set it and it does not change the match; it helps prepare applications.",
     "sinProyectos": "No projects",
     "deducida": "Inferred",
     "sugerido": "Suggested: {{nivel}}, like your other cards from {{proyecto}}.",
@@ -1272,6 +1276,11 @@
       "produccion": "Production",
       "personal": "Personal project",
       "curso": "Course or university"
+    },
+    "dominios": {
+      "basico": "Basic",
+      "intermedio": "Intermediate",
+      "avanzado": "Advanced"
     },
     "tiposFicha": {
       "herramienta": "Tool",

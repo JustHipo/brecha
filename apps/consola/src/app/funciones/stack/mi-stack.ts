@@ -15,6 +15,7 @@ import type {
   Ficha,
   FichaEntrada,
   NivelFicha,
+  DominioFicha,
   RelacionStack,
   TipoFicha,
   TipoRelacion,
@@ -22,7 +23,7 @@ import type {
 import { Avisos } from '../../nucleo/avisos';
 import { Formato } from '../../nucleo/idioma/idioma';
 import { DIAS_APLICADAS_SOLAS, MiStackStore } from './mi-stack.store';
-import { NIVELES, nivelSugerido, proyectosDe } from './reglas';
+import { DOMINIOS, NIVELES, nivelSugerido, proyectosDe } from './reglas';
 import { Relacionar, SELECT } from './relacionar';
 import { MarcaNivel } from './piezas';
 
@@ -34,6 +35,7 @@ interface Borrador {
   nombre: string;
   tipo: TipoFicha;
   nivel: NivelFicha | null;
+  dominio: DominioFicha | null;
   anos: number;
   proyectos: string;
   descripcion: string;
@@ -44,6 +46,7 @@ const VACIO: Borrador = {
   nombre: '',
   tipo: 'herramienta',
   nivel: null,
+  dominio: null,
   anos: 1,
   proyectos: '',
   descripcion: '',
@@ -130,6 +133,7 @@ const VACIO: Borrador = {
             <tr class="text-xs text-tinta-suave">
               <th scope="col" class="py-1 font-semibold">{{ 'miStack.ficha' | transloco }}</th>
               <th scope="col" class="py-1 font-semibold">{{ 'miStack.nivel' | transloco }}</th>
+              <th scope="col" class="py-1 font-semibold">{{ 'miStack.dominio' | transloco }}</th>
               <th scope="col" class="py-1 font-semibold">
                 {{ 'conexiones.perfil.anos' | transloco }}
               </th>
@@ -188,6 +192,13 @@ const VACIO: Borrador = {
                         }}
                       </button>
                     }
+                  }
+                </td>
+                <td class="py-2 pr-3 text-[12.5px]" [attr.data-dominio]="f.dominio">
+                  @if (f.dominio) {
+                    {{ 'miStack.dominios.' + f.dominio | transloco }}
+                  } @else {
+                    <span class="text-tinta-suave">{{ 'miStack.sinDominio' | transloco }}</span>
                   }
                 </td>
                 <td class="py-2 pr-3 tabular-nums">{{ formato.numero(f.anos) }}</td>
@@ -314,6 +325,24 @@ const VACIO: Borrador = {
                 </select>
               </label>
               <label class="flex flex-col gap-1">
+                <span class="font-semibold">{{ 'miStack.dominio' | transloco }}</span>
+                <select
+                  [class]="select"
+                  name="dominio"
+                  aria-describedby="ms-dominio-ayuda"
+                  (change)="cambiar({ dominio: $any($event.target).value || null })"
+                >
+                  <option value="" [selected]="!b.dominio">
+                    {{ 'miStack.sinDominio' | transloco }}
+                  </option>
+                  @for (d of dominios; track d) {
+                    <option [value]="d" [selected]="d === b.dominio">
+                      {{ 'miStack.dominios.' + d | transloco }}
+                    </option>
+                  }
+                </select>
+              </label>
+              <label class="flex flex-col gap-1">
                 <span class="font-semibold">{{ 'conexiones.perfil.anos' | transloco }}</span>
                 <input
                   hlmInput
@@ -328,6 +357,9 @@ const VACIO: Borrador = {
                 />
               </label>
             </div>
+            <p id="ms-dominio-ayuda" class="m-0 text-[12.5px] text-tinta-suave">
+              {{ 'miStack.dominioAyuda' | transloco }}
+            </p>
             @if (sugeridoBorrador(); as s) {
               <p class="m-0 text-[12.5px] text-tinta-suave">
                 {{
@@ -704,6 +736,7 @@ export class MiStackPagina {
   protected readonly tarjeta = TARJETA;
   protected readonly select = SELECT;
   protected readonly niveles = NIVELES;
+  protected readonly dominios = DOMINIOS;
   protected readonly diasSolas = DIAS_APLICADAS_SOLAS;
   protected readonly tiposFicha: readonly TipoFicha[] = ['herramienta', 'practica'];
   protected readonly tiposRelacion: readonly TipoRelacion[] = ['mismo', 'cubre', 'parecido'];
@@ -793,6 +826,7 @@ export class MiStackPagina {
       nombre: f.nombre,
       tipo: f.tipo,
       nivel: f.nivel,
+      dominio: f.dominio,
       anos: f.anos,
       proyectos: f.proyectos.join(', '),
       descripcion: f.descripcion,
@@ -824,6 +858,7 @@ export class MiStackPagina {
       anos: b.anos,
       tipo: b.tipo,
       nivel: b.nivel,
+      dominio: b.dominio,
       proyectos: proyectosDe(b.proyectos),
       descripcion: b.descripcion.trim().slice(0, 2000),
     };
@@ -847,6 +882,7 @@ export class MiStackPagina {
       anos: f.anos,
       tipo: f.tipo,
       nivel,
+      dominio: f.dominio,
       proyectos: f.proyectos,
       descripcion: f.descripcion,
     });

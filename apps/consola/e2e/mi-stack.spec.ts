@@ -23,6 +23,7 @@ function simular() {
       anos: 2,
       tipo: 'herramienta',
       nivel: 'produccion',
+      dominio: 'avanzado',
       proyectos: ['Ficticia SA'],
       descripcion: '',
       deducida: false,
@@ -33,6 +34,7 @@ function simular() {
       anos: 1,
       tipo: 'herramienta',
       nivel: null,
+      dominio: null as string | null,
       proyectos: ['Ficticia SA'],
       descripcion: '',
       deducida: false,
@@ -43,6 +45,7 @@ function simular() {
       anos: 1,
       tipo: 'herramienta',
       nivel: 'personal',
+      dominio: null,
       proyectos: ['Proyecto propio'],
       descripcion: 'Uso diario',
       deducida: false,
@@ -81,6 +84,7 @@ function simular() {
       tipo: 'propia',
       por: 'nestjs',
       nivel: 'produccion',
+      dominio: 'avanzado',
       origen: 'persona',
       anosTiene: 2,
       anosPide: 2,
@@ -144,6 +148,7 @@ function simular() {
   });
   let siguiente = 20;
   return {
+    fichas,
     relaciones,
     async rutas(page: Page) {
       await page.route('**/api/ia/stack**', async (r: Route) => {
@@ -157,10 +162,18 @@ function simular() {
               fichas,
               proyectos: ['Ficticia SA', 'Proyecto propio'],
               niveles: ['produccion', 'personal', 'curso'],
+              dominios: ['basico', 'intermedio', 'avanzado'],
               pesos: { nivel: { produccion: 1, personal: 0.8, curso: 0.5 }, parecido: 0.5 },
               certezaParaAplicarSola: 0.9,
             },
           });
+        const editar = ruta.match(/\/fichas\/(\d+)$/);
+        if (editar && metodo === 'PUT') {
+          const b = r.request().postDataJSON();
+          const f = fichas.find((x) => x.id === Number(editar[1]))!;
+          Object.assign(f, b);
+          return r.fulfill({ json: { ficha: f, recalculados: 4 } });
+        }
         if (ruta.endsWith('/relaciones') && metodo === 'GET') {
           const estado = url.searchParams.get('estado');
           return r.fulfill({
@@ -255,6 +268,22 @@ test('Mi stack: sugiere nivel, revisa propuestas, estima sin gastar y revierte l
   ).toBeVisible();
   await sinViolaciones(page);
 
+  // Dominio (FS-D24): se elige a mano y «Usar sugerido» no lo borra.
+  await expect(page.locator('[data-ficha="NestJS"] [data-dominio]')).toHaveText('Avanzado');
+  await page
+    .locator('[data-ficha="Angular"]')
+    .getByRole('button', { name: /Editar/ })
+    .click();
+  await page.locator('[data-form-ficha] select[name=dominio]').selectOption('intermedio');
+  await page.locator('[data-form-ficha]').getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.locator('[data-ficha="Angular"] [data-dominio]')).toHaveText('Intermedio');
+  await page.getByRole('button', { name: 'Usar Producción (por Ficticia SA)' }).click();
+  await expect(page.locator('[data-ficha="Angular"]')).toContainText('Producción');
+  expect(sim.fichas.find((x) => x.nombre === 'Angular')).toMatchObject({
+    nivel: 'produccion',
+    dominio: 'intermedio',
+  });
+
   // La cola por revisar: confirmar cambia el estado y la saca de la lista.
   const propuesta = page.locator('[data-propuesta="coding agentico"]');
   await expect(propuesta).toContainText('en 3 avisos');
@@ -282,6 +311,9 @@ test('Aviso: una brecha falsa pasa a «Cumples» con «Lo tengo con otro nombre�
 
   await expect(page.locator('[data-grupo="porCubrir"]')).toContainText('Por cubrir (1)');
   await expect(page.getByText('al menos 2 años con NestJS')).toBeVisible();
+  await expect(page.locator('[data-requisito="NestJS"] ~ div [data-dominio]')).toHaveText(
+    'dominio Avanzado',
+  );
   await expect(
     page.locator('[data-requisito="NestJS"] ~ div [data-nivel="produccion"]'),
   ).toHaveCount(1);

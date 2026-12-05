@@ -99,6 +99,8 @@ export interface DetalleRequisito {
   proyectos: string[];
   deducida: boolean;
   cita: string | null;
+  /** Qué tan bien la dominas (FS-D24); falta en los calces guardados antes de la 0.2.6. */
+  dominio?: DominioFicha | null;
 }
 
 export interface AvisoIaDetalle extends AvisoIa {
@@ -111,6 +113,8 @@ export interface AvisoIaDetalle extends AvisoIa {
 
 // Mi stack (docs/diseno/ficha-skills.md): fichas, relaciones y lo que más sale en rojo.
 export type NivelFicha = 'produccion' | 'personal' | 'curso';
+/** Informativo, lo escribe la persona (FS-D24): no cambia el calce. */
+export type DominioFicha = 'basico' | 'intermedio' | 'avanzado';
 export type TipoFicha = 'herramienta' | 'practica';
 export type TipoRelacion = 'mismo' | 'parecido' | 'cubre';
 export type EstadoRelacion = 'propuesta' | 'confirmada' | 'descartada';
@@ -120,6 +124,7 @@ export interface FichaEntrada {
   anos: number;
   tipo: TipoFicha;
   nivel: NivelFicha | null;
+  dominio: DominioFicha | null;
   proyectos: string[];
   descripcion: string;
 }
@@ -136,6 +141,7 @@ export interface MiStack {
   /** Todos los proyectos usados en tus fichas, para sugerir al escribir. */
   proyectos: string[];
   niveles: NivelFicha[];
+  dominios: DominioFicha[];
   pesos: { nivel: Record<string, number>; parecido: number };
   certezaParaAplicarSola: number;
 }

@@ -189,7 +189,7 @@ Tres tablas nuevas en el servicio con IA (Alembic `0007`), en vez de listas dent
 ### F7: Dominio de cada ficha (FS-D24)
 **Estado**: 🔄 En progreso (rama `ficha-dominio` desde `main`, con checkpoint de Juan por fase)
 - F7.1 servicio con IA: columna `dominio` (migración 0008), API de fichas (crear y editar, validado), `dominios` en `GET /api/ia/stack` y el dominio en el detalle del aviso. ✅
-- F7.2 consola: selector en la ficha de Mi stack y el dominio junto a la marca de nivel en el aviso.
+- F7.2 consola: selector en la ficha de Mi stack (con columna «Dominio» en la tabla) y el dominio junto a la marca de nivel en el aviso. «Usar sugerido» y editar no lo borran. ✅
 - F7.3 MCP: `ver_mi_stack` con el dominio de cada ficha y la lista `sinDominio`.
 
 **Archivos modificados (F7.1)**:
@@ -199,6 +199,15 @@ Tres tablas nuevas en el servicio con IA (Alembic `0007`), en vez de listas dent
 | `services/ia/alembic/versions/20261205_0008_dominio_de_ficha.py`, `infraestructura/postgres/tablas.py`, `stack.py`, `avisos.py` | Columna nueva y su lectura y escritura, también en el detalle guardado |
 | `services/ia/src/ia/entradas/api.py` | `dominio` en `FichaEntrada` y en la vista; `dominios` en `GET /api/ia/stack` |
 | `services/ia/tests/test_api_stack.py` | Prueba: se guarda, sale en el detalle, no cambia el calce y «experto» da 400 |
+
+**Archivos modificados (F7.2)**:
+| Archivo | Cambio |
+|---|---|
+| `apps/consola/src/app/nucleo/api/ia.service.ts` | Tipo `DominioFicha`; `dominio` en `FichaEntrada` y en `DetalleRequisito`; `dominios` en `MiStack` |
+| `apps/consola/src/app/funciones/stack/reglas.ts`, `mi-stack.ts` | `DOMINIOS`; columna «Dominio» en la tabla y selector con ayuda en el formulario; editar y «Usar sugerido» lo conservan |
+| `apps/consola/src/app/funciones/avisos/requisito.ts` | «dominio Avanzado» junto a la marca de nivel, si la ficha lo tiene |
+| `apps/consola/public/i18n/es.json`, `en.json` | Textos del dominio (`miStack.dominio*`, `avisos.dominio`) |
+| `apps/consola/src/app/funciones/stack/mi-stack.store.spec.ts`, `e2e/mi-stack.spec.ts` | Fixtures con dominio; e2e: elegirlo, que «Usar sugerido» no lo borre y verlo en el aviso |
 
 Cada fase cierra con checkpoint. Rama `ficha-skills` desde `main`, PR hacia `main`; merge solo con CI verde y tu sí (P-BRECHA-GIT).
 

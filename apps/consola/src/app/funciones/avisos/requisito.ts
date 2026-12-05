@@ -64,6 +64,11 @@ const ICONO: Record<DetalleRequisito['estado'], string> = {
         @if (d.nivel) {
           <b-nivel [nivel]="d.nivel" />
         }
+        @if (d.dominio) {
+          <span data-dominio>{{
+            'avisos.dominio' | transloco: { dominio: ('miStack.dominios.' + d.dominio | transloco) }
+          }}</span>
+        }
         @if (d.anosTiene !== null) {
           <span class="tabular-nums">{{
             'avisos.anosTienes' | transloco: { n: formato.numero(d.anosTiene) }

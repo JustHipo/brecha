@@ -13,6 +13,7 @@ const STACK: MiStack = {
       anos: 2,
       tipo: 'herramienta',
       nivel: 'produccion',
+      dominio: 'avanzado',
       proyectos: ['Ficticia'],
       descripcion: '',
       deducida: false,
@@ -23,6 +24,7 @@ const STACK: MiStack = {
       anos: 1,
       tipo: 'herramienta',
       nivel: null,
+      dominio: null,
       proyectos: [],
       descripcion: '',
       deducida: false,
@@ -30,6 +32,7 @@ const STACK: MiStack = {
   ],
   proyectos: ['Ficticia'],
   niveles: ['produccion', 'personal', 'curso'],
+  dominios: ['basico', 'intermedio', 'avanzado'],
   pesos: { nivel: { produccion: 1 }, parecido: 0.5 },
   certezaParaAplicarSola: 0.9,
 };
